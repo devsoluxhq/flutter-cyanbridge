@@ -1,0 +1,29 @@
+name: flutter_cyanbridge
+description: HeyCyan smart glasses plugin for Flutter with native Android/iOS control, media transfer, gated OTA/DFU and H264 live preview.
+version: 1.0.0
+repository: https://github.com/devsoluxhq/flutter-cyanbridge
+issue_tracker: https://github.com/devsoluxhq/flutter-cyanbridge/issues
+
+environment:
+  sdk: ^3.13.5
+  flutter: '>=3.47.7'
+
+dependencies:
+  meta: ^1.19.0
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  pigeon: 29.0.8
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.devsolux.cyanbridge
+        pluginClass: CyanBridgePlugin
+      ios:
+        pluginClass: CyanBridgePlugin

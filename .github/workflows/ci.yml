@@ -1,0 +1,127 @@
+name: Flutter plugin CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flutter-plugin-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dart-and-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version-file: .fvmrc
+          channel: stable
+      - run: flutter pub get
+      - run: dart format --output=none --set-exit-if-changed lib test pigeons example/lib example/test example/integration_test
+      - name: Verify generated platform contract
+        run: |
+          bash tool/generate_bindings.sh
+          git diff --exit-code -- lib/src/generated android/src/main/kotlin/com/devsolux/cyanbridge/CyanBridge.g.kt ios/flutter_cyanbridge/Sources/flutter_cyanbridge/CyanBridge.g.swift
+      - run: python3 tool/verify_vendor_sdks.py
+      - name: Verify package metadata and documentation
+        run: |
+          python3 -B tool/test_check_package.py
+          python3 tool/check_package.py
+      - run: flutter analyze --fatal-infos
+      - run: flutter analyze --fatal-infos
+        working-directory: example
+      - run: flutter test
+      - run: flutter test
+        working-directory: example
+      - run: flutter pub publish --dry-run
+      - name: Build Android example
+        run: flutter build apk --debug
+        working-directory: example
+      - name: Build Android release with R8
+        run: flutter build apk --release
+        working-directory: example
+      - name: Test native Android bridge
+        run: ./gradlew :flutter_cyanbridge:testDebugUnitTest
+        working-directory: example/android
+      - name: Test Android native registration and default gates
+        working-directory: example
+        shell: bash
+        env:
+          ANDROID_AVD_HOME: ${{ runner.temp }}/cyanbridge-avd
+        run: |
+          sdk_root="${ANDROID_HOME:?Android SDK is required}"
+          mkdir -p "$ANDROID_AVD_HOME"
+          timeout 300 "$sdk_root/cmdline-tools/latest/bin/sdkmanager" 'platform-tools' 'emulator' 'system-images;android-36;google_apis;x86_64'
+          printf 'no\n' | "$sdk_root/cmdline-tools/latest/bin/avdmanager" create avd --name cyanbridge_ci --package 'system-images;android-36;google_apis;x86_64'
+          sudo chown "$USER" /dev/kvm
+          "$sdk_root/emulator/emulator" -avd cyanbridge_ci -port 5580 -no-window -no-audio -no-boot-anim \
+            -no-snapshot -gpu swiftshader_indirect -memory 2048 > "$RUNNER_TEMP/cyanbridge-emulator.log" 2>&1 &
+          emulator_pid=$!
+          cleanup() {
+            result=$?
+            if [[ "$result" -ne 0 ]]; then
+              tail -100 "$RUNNER_TEMP/cyanbridge-emulator.log"
+            fi
+            kill "$emulator_pid" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          timeout 180 "$sdk_root/platform-tools/adb" -s emulator-5580 wait-for-device
+          booted=false
+          for _attempt in {1..90}; do
+            if [[ "$("$sdk_root/platform-tools/adb" -s emulator-5580 shell getprop sys.boot_completed 2>/dev/null)" == 1 ]]; then
+              booted=true
+              break
+            fi
+            sleep 2
+          done
+          [[ "$booted" == true ]]
+          flutter test integration_test -d emulator-5580
+
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version-file: .fvmrc
+          channel: stable
+      - run: flutter pub get
+      - run: flutter build ios --simulator --debug
+        working-directory: example
+      - name: Link real QCSDK for an unsigned device
+        run: >-
+          xcodebuild -quiet -workspace ios/Runner.xcworkspace -scheme Runner
+          -configuration Debug -sdk iphoneos -destination 'generic/platform=iOS'
+          CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+        working-directory: example
+      - name: Select an available iPhone simulator
+        shell: bash
+        run: |
+          simulator_id="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for devices in json.load(sys.stdin)["devices"].values() for d in devices if d["name"].startswith("iPhone")))')"
+          echo "CYANBRIDGE_IOS_SIMULATOR_ID=$simulator_id" >> "$GITHUB_ENV"
+      - name: Test native iOS bridge
+        run: >-
+          xcodebuild -quiet -workspace Runner.xcworkspace -scheme Runner
+          -configuration Debug
+          -destination "platform=iOS Simulator,id=$CYANBRIDGE_IOS_SIMULATOR_ID"
+          -parallel-testing-enabled NO -only-testing:RunnerTests
+          -collect-test-diagnostics never
+          CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test
+        working-directory: example/ios
+      - name: Test native registration and simulator capability errors
+        run: flutter test integration_test -d "$CYANBRIDGE_IOS_SIMULATOR_ID"
+        working-directory: example
+      - name: Verify clean CocoaPods consumer
+        run: bash tool/check_cocoapods_consumer.sh

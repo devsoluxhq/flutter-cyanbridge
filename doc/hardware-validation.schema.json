@@ -1,0 +1,339 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://devsolux.com/flutter-cyanbridge/hardware-validation.schema.json",
+  "title": "Host reviewed HeyCyan hardware acceptance records",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "platform": {
+      "enum": [
+        "android",
+        "ios"
+      ]
+    },
+    "sdkSha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "profiles": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.-]{1,128}$"
+          },
+          "model": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "pattern": "\\S"
+          },
+          "validationEvidence": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "pattern": "\\S"
+          },
+          "expiresAtMillis": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "deviceIds": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096,
+              "pattern": "\\S"
+            }
+          },
+          "device": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "hardware": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096,
+                "pattern": "\\S"
+              },
+              "firmware": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096,
+                "pattern": "\\S"
+              },
+              "wifiHardware": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096,
+                "pattern": "\\S"
+              },
+              "wifiFirmware": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096,
+                "pattern": "\\S"
+              }
+            },
+            "required": [
+              "hardware",
+              "firmware",
+              "wifiHardware",
+              "wifiFirmware"
+            ]
+          },
+          "firmware": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "recoveryEvidence": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096,
+                "pattern": "\\S"
+              },
+              "compatibilityEvidence": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096,
+                "pattern": "\\S"
+              },
+              "authenticityEvidence": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096,
+                "pattern": "\\S"
+              },
+              "protocolEvidence": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096,
+                "pattern": "\\S"
+              },
+              "targetWifi": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096,
+                "pattern": "\\S"
+              },
+              "targetBle": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096,
+                "pattern": "\\S"
+              },
+              "wifiSha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "bleSha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "wifiBytes": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 536870912
+              },
+              "bleBytes": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 12288000
+              },
+              "minimumBattery": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              },
+              "chargingRequired": {
+                "type": "boolean"
+              },
+              "dfuBandType": {
+                "enum": [
+                  0,
+                  1
+                ]
+              }
+            },
+            "required": [
+              "recoveryEvidence",
+              "compatibilityEvidence",
+              "authenticityEvidence",
+              "protocolEvidence",
+              "targetWifi",
+              "targetBle",
+              "wifiSha256",
+              "bleSha256",
+              "wifiBytes",
+              "bleBytes",
+              "minimumBattery",
+              "chargingRequired"
+            ]
+          },
+          "preview": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "activationEvidence": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096,
+                "pattern": "\\S"
+              },
+              "exitEvidence": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096,
+                "pattern": "\\S"
+              },
+              "networkEvidence": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096,
+                "pattern": "\\S"
+              },
+              "ssid": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096,
+                "pattern": "\\S"
+              },
+              "activation": {
+                "const": "external"
+              },
+              "codec": {
+                "const": "H264"
+              },
+              "transport": {
+                "const": "tcp"
+              },
+              "port": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 65535
+              },
+              "path": {
+                "type": "string",
+                "pattern": "^/(?!.*\\.\\.)[A-Za-z0-9_./-]*$"
+              }
+            },
+            "required": [
+              "activationEvidence",
+              "exitEvidence",
+              "networkEvidence",
+              "activation",
+              "codec",
+              "transport",
+              "port",
+              "path"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "model",
+          "validationEvidence",
+          "expiresAtMillis",
+          "deviceIds",
+          "device"
+        ],
+        "anyOf": [
+          {
+            "required": [
+              "firmware"
+            ]
+          },
+          {
+            "required": [
+              "preview"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "platform",
+    "sdkSha256",
+    "profiles"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "platform": {
+            "const": "android"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "sdkSha256": {
+            "const": "10b88d83b21a97235e264751362605ce94d3d686395f98cd47a9964aff48f8c3"
+          },
+          "profiles": {
+            "items": {
+              "properties": {
+                "deviceIds": {
+                  "items": {
+                    "pattern": "^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "platform": {
+            "const": "ios"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "sdkSha256": {
+            "const": "a6b8b9f8158d38de1fe26e8fbd153a6bb6cd6f780d8a2a5903f2cc695b9696a6"
+          },
+          "profiles": {
+            "items": {
+              "properties": {
+                "deviceIds": {
+                  "items": {
+                    "pattern": "^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$"
+                  }
+                },
+                "firmware": {
+                  "required": [
+                    "dfuBandType"
+                  ]
+                },
+                "preview": {
+                  "required": [
+                    "ssid"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

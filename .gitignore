@@ -1,0 +1,44 @@
+# Dart and Flutter
+.dart_tool/
+.flutter-plugins-dependencies
+.fvm/
+/pubspec.lock
+**/build/
+/coverage/
+**/doc/api/
+
+# Native generated state and local configuration
+**/.gradle/
+**/.kotlin/
+**/.cxx/
+**/local.properties
+**/Pods/
+**/.symlinks/
+**/Flutter/ephemeral/
+**/Flutter/Generated.xcconfig
+**/Flutter/flutter_export_environment.sh
+**/Flutter/Flutter.framework/
+**/Flutter/App.framework/
+**/Flutter/Flutter.podspec
+**/FlutterFramework/
+**/GeneratedPluginRegistrant.*
+**/xcuserdata/
+**/DerivedData/
+**/.build/
+**/.swiftpm/
+**/Package.resolved
+
+# Editors, operating system, signing material
+.idea/
+*.iml
+*.ipr
+*.iws
+.DS_Store
+*.log
+*.swp
+*.jks
+*.keystore
+**/key.properties
+.env
+.env.*
+!.env.example

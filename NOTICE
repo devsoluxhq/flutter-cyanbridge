@@ -1,0 +1,9 @@
+Flutter CyanBridge
+
+Original CyanBridge source code and documentation are licensed under the
+Apache License, Version 2.0. See LICENSE.
+
+This plugin includes the HeyCyan Android SDK and QCSDK iOS framework.
+These vendor components retain
+their own copyright notices and terms and are not relicensed under Apache-2.0.
+See LICENSING.md and THIRD_PARTY_NOTICES.md.
