@@ -4,20 +4,28 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7
   - package-ecosystem: pub
     directory: /example
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7
   - package-ecosystem: gradle
     directories:
       - /android
       - /example/android
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7
     ignore:
       # AGP, Kotlin and the Gradle wrapper must stay within the range the pinned
       # Flutter SDK supports; flutter-dependency-and-runtime-standards owns them.
