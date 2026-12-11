@@ -18,7 +18,7 @@ flutter build apk --debug
 flutter build apk --debug -P android.newDsl=false -P android.builtInKotlin=false
 flutter build apk --release
 cd android
-./gradlew :flutter_cyanbridge:testDebugUnitTest
+./gradlew :flutter_cyanbridge:testDebugUnitTest :flutter_cyanbridge:lintDebug
 ```
 
 Choose Flutter's compatible JDK; the local verification used Android Studio's JBR.
@@ -30,7 +30,9 @@ where Flutter applies the Kotlin Android plugin to this plugin, so keep that
 configuration building with the `-P` overrides above. The plugin and example
 declare a Kotlin JVM target of 17 to match Java 17 bytecode under either setting.
 Do not add the separate Kotlin Android plugin alongside built-in Kotlin. The
-Gradle wrapper scripts and jar are Flutter's own; change only `distributionUrl`.
+Gradle wrapper scripts and jar are Flutter's own, and CI validates the jar against
+Gradle's published checksums. Change only `distributionUrl` and its
+`distributionSha256Sum`, taken from the distribution's published `.sha256` file.
 LocalBroadcastManager deprecation warnings come from the vendor callback transport;
 replace it only when a vendor SDK offers another transport.
 

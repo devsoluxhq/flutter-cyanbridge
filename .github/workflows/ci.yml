@@ -21,17 +21,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+      - uses: gradle/actions/wrapper-validation@45ef3475982387c16ac1c8c5cf827f9529401e2f # v6.5.0
+      - run: python3 tool/verify_vendor_sdks.py
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           flutter-version-file: .fvmrc
           channel: stable
+      - name: Resolve the example exactly from its lockfile
+        run: flutter pub get --enforce-lockfile
+        working-directory: example
       - run: flutter pub get
       - run: dart format --output=none --set-exit-if-changed lib test pigeons example/lib example/test example/integration_test
       - name: Verify generated platform contract
         run: |
           bash tool/generate_bindings.sh
           git diff --exit-code -- lib/src/generated android/src/main/kotlin/com/devsolux/cyanbridge/CyanBridge.g.kt ios/flutter_cyanbridge/Sources/flutter_cyanbridge/CyanBridge.g.swift
-      - run: python3 tool/verify_vendor_sdks.py
       - name: Verify package metadata and documentation
         run: |
           python3 -B tool/test_check_package.py
@@ -52,8 +56,8 @@ jobs:
       - name: Build Android release with R8
         run: flutter build apk --release
         working-directory: example
-      - name: Test native Android bridge
-        run: ./gradlew :flutter_cyanbridge:testDebugUnitTest
+      - name: Test and lint native Android bridge
+        run: ./gradlew :flutter_cyanbridge:testDebugUnitTest :flutter_cyanbridge:lintDebug
         working-directory: example/android
       - name: Test Android native registration and default gates
         working-directory: example
@@ -96,10 +100,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+      - run: python3 tool/verify_vendor_sdks.py
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           flutter-version-file: .fvmrc
           channel: stable
+      - name: Resolve the example exactly from its lockfile
+        run: flutter pub get --enforce-lockfile
+        working-directory: example
       - run: flutter pub get
       - run: flutter build ios --simulator --debug
         working-directory: example

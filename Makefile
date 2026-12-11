@@ -96,10 +96,10 @@ github-pull: git-check
 		echo "error: github-pull expects branch main (current: $${BRANCH:-detached})"; \
 		exit 1; \
 	fi
-	@# Guard against a stale lock left by an interrupted git operation.
+	@# Another git process (IDE, agent) may own the lock; never delete it here.
 	@if test -f .git/index.lock; then \
-		echo "warning: found .git/index.lock; removing stale lock"; \
-		rm -f .git/index.lock; \
+		echo "error: .git/index.lock exists; wait for the other git process, or remove the lock manually if it is stale"; \
+		exit 1; \
 	fi
 	@git fetch origin main
 	@REMOTE=$$(git rev-parse --verify refs/remotes/origin/main 2>/dev/null || true); \
@@ -132,22 +132,23 @@ github-pull: git-check
 # Stages all changes, commits with message = short local datetime (YYYYMMDD-HHMMSS) if needed, then pushes.
 # Custom message: make github-push GITHUB_COMMIT_MSG='wip'
 GITHUB_COMMIT_MSG ?=
+export GITHUB_COMMIT_MSG
 
 github-push: github-check
 	@git rev-parse --git-dir >/dev/null 2>&1 || { echo "error: not a git repository"; exit 1; }
 	@git remote get-url origin >/dev/null 2>&1 || { echo "error: no origin remote (run: make github-repo-create or github-remote-ssh)"; exit 1; }
-	@# Guard against a stale lock left by an interrupted git operation.
+	@# Another git process (IDE, agent) may own the lock; never delete it here.
 	@if test -f .git/index.lock; then \
-		echo "warning: found .git/index.lock; removing stale lock"; \
-		rm -f .git/index.lock; \
+		echo "error: .git/index.lock exists; wait for the other git process, or remove the lock manually if it is stale"; \
+		exit 1; \
 	fi
 	@STAMP=$$(date +%Y%m%d-%H%M%S); \
 	git add -A; \
 	if git diff --cached --quiet; then \
 		echo "No changes to commit; pushing."; \
 	else \
-		if [ -n "$(GITHUB_COMMIT_MSG)" ]; then \
-			git commit -m "$(GITHUB_COMMIT_MSG)" && echo "Committed (custom message)."; \
+		if [ -n "$$GITHUB_COMMIT_MSG" ]; then \
+			git commit -m "$$GITHUB_COMMIT_MSG" && echo "Committed (custom message)."; \
 		else \
 			git commit -m "$$STAMP" && echo "Committed: $$STAMP"; \
 		fi; \

@@ -25,6 +25,15 @@ coverage/
 **/Package.resolved
 **/*.iml
 **/.DS_Store
+*.log
+*.jks
+*.keystore
+**/key.properties
+*.p12
+*.p8
+*.cer
+*.mobileprovision
+*.provisionprofile
 AGENTS.md
 .agents/
 .claude/

@@ -12,3 +12,19 @@ updates:
     directory: /
     schedule:
       interval: monthly
+  - package-ecosystem: gradle
+    directories:
+      - /android
+      - /example/android
+    schedule:
+      interval: monthly
+    ignore:
+      # AGP, Kotlin and the Gradle wrapper must stay within the range the pinned
+      # Flutter SDK supports; flutter-dependency-and-runtime-standards owns them.
+      - dependency-name: com.android.tools.build:gradle
+      - dependency-name: com.android.application
+      - dependency-name: org.jetbrains.kotlin*
+      - dependency-name: gradle-wrapper
+      # Flutter's Gradle plugins and the bundled vendor SDK are not Maven updates.
+      - dependency-name: dev.flutter*
+      - dependency-name: com.devsolux.vendor:heycyan

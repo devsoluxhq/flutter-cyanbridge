@@ -9,7 +9,7 @@ root = Path(__file__).resolve().parent.parent
 expected = json.loads((root / 'vendor-sdk-provenance.json').read_text())
 changed = []
 actual = {str(p.relative_to(root)) for p in (root / 'ios/flutter_cyanbridge/Vendor/QCSDK.framework').rglob('*') if p.is_file()}
-actual.update(str(p.relative_to(root)) for p in (root / 'android/vendor').rglob('*.aar'))
+actual.update(str(p.relative_to(root)) for p in (root / 'android/vendor').rglob('*') if p.is_file())
 changed.extend(sorted(actual - expected.keys()))
 for name, digest in expected.items():
     path = root / name

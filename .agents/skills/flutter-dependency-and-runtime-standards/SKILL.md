@@ -82,7 +82,9 @@ remains authoritative for architecture, vendor SDK and hardware rules.
    KGP within the SDK's known-supported range; newer upstream patches are
    untested by that SDK. Update `android/build.gradle.kts` (buildscript
    classpath), `example/android/settings.gradle.kts` and only the
-   `distributionUrl` of the Flutter-managed wrapper. Keep both `kotlin {
+   `distributionUrl` and `distributionSha256Sum` (from the distribution's
+   published `.sha256`) of the Flutter-managed wrapper. Dependabot ignores
+   AGP, Kotlin and the wrapper; this procedure owns them. Keep both `kotlin {
    compilerOptions { jvmTarget = JVM_17 } }` blocks. The example enables
    `android.newDsl=true` with built-in Kotlin; Flutter's template default
    (`newDsl=false`, `builtInKotlin=false`) must keep building.
@@ -111,7 +113,7 @@ flutter test
 flutter build apk --debug
 flutter build apk --debug -P android.newDsl=false -P android.builtInKotlin=false
 flutter build apk --release
-(cd android && ./gradlew :flutter_cyanbridge:testDebugUnitTest)
+(cd android && ./gradlew :flutter_cyanbridge:testDebugUnitTest :flutter_cyanbridge:lintDebug)
 flutter build ios --simulator --debug
 flutter build ios --debug --no-codesign
 ```

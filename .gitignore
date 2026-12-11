@@ -39,6 +39,11 @@
 *.jks
 *.keystore
 **/key.properties
+*.p12
+*.p8
+*.cer
+*.mobileprovision
+*.provisionprofile
 .env
 .env.*
 !.env.example
