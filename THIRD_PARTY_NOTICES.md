@@ -13,4 +13,5 @@ Android binary, not a claim about the newest vendor release. QCSDK's binary has
 only an iOS-device arm64 slice. [SDK hashes](vendor-sdk-provenance.json) identify the
 exact bundled files.
 
-Vendor redistribution rights remain unverified; see [LICENSING.md](LICENSING.md).
+DevSolux redistributes both vendor binaries with the vendor's written permission;
+they remain under the vendor's terms. See [LICENSING.md](LICENSING.md).
