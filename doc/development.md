@@ -1,6 +1,6 @@
 # Development and verification
 
-Use Flutter 3.47.7 / Dart 3.13.5. Regenerate every Pigeon binding together:
+Use Flutter 3.50.3 / Dart 3.14.3. Regenerate every Pigeon binding together:
 
 ```sh
 flutter pub get

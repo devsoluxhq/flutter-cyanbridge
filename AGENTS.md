@@ -4,7 +4,7 @@
 
 - Flutter Android/iOS HeyCyan plugin: `flutter_cyanbridge`, version `1.0.0`.
 - Native namespace: `com.devsolux.cyanbridge`; example: `com.devsolux.cyanbridge.example`.
-- Flutter `3.47.7` stable / Dart `3.13.5`, pinned in `.fvmrc`.
+- Flutter `3.50.3` stable / Dart `3.14.3`, pinned in `.fvmrc`.
 - Read `doc/architecture.md`, `doc/capabilities.md` and `doc/ota-preview.md` before device changes.
 
 ## Boundaries

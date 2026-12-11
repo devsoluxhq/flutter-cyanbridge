@@ -5,8 +5,8 @@ repository: https://github.com/devsoluxhq/flutter-cyanbridge
 issue_tracker: https://github.com/devsoluxhq/flutter-cyanbridge/issues
 
 environment:
-  sdk: ^3.13.5
-  flutter: '>=3.47.7'
+  sdk: ^3.14.3
+  flutter: '>=3.50.3'
 
 dependencies:
   meta: ^1.19.0

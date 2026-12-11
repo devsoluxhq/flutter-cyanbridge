@@ -6,7 +6,7 @@ typed Dart API and native lifecycle management.
 
 - Package: `flutter_cyanbridge` · version `1.0.0`
 - Native namespace: `com.devsolux.cyanbridge`
-- Flutter `3.47.7` stable / Dart `3.13.5`, pinned in `.fvmrc`
+- Flutter `3.50.3` stable / Dart `3.14.3`, pinned in `.fvmrc`
 - Android API 24+; iOS 15+ on a physical arm64 device
 
 The vendor SDKs retain their own terms; see [LICENSING.md](LICENSING.md).
