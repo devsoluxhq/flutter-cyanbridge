@@ -9,9 +9,17 @@ internal object DevicePolicy {
         it in setOf(NativeCommand.GET_DEVICE_BLUETOOTH_ENABLED, NativeCommand.SET_DEVICE_BLUETOOTH_ENABLED, NativeCommand.SEND_VOICE_HEARTBEAT, NativeCommand.SET_AI_SPEAK_MODE)
     }
     fun macAddress(value: String?): String? = value?.takeIf { it.matches(Regex("[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}")) }?.uppercase(Locale.US)
-    fun transferExitError(connected: Boolean, responseType: Int? = null, errorCode: Int? = null): FlutterError? = when {
+    /**
+     * Device modes whose status byte the supplied SDK parses into `errorCode`.
+     * For every other mode the SDK leaves its constructor default of 1, so the
+     * echoed mode is the only acknowledgement available.
+     */
+    private val statusModes = setOf(1, 2, 4, 6, 7, 8, 11, 12, 18)
+    fun modeAcknowledged(mode: Int, responseType: Int?, workType: Int?, errorCode: Int?): Boolean =
+        responseType == 1 && workType == mode && (mode !in statusModes || errorCode == 0)
+    fun transferExitError(connected: Boolean, responseType: Int? = null, workType: Int? = null, errorCode: Int? = null): FlutterError? = when {
         !connected -> FlutterError("device_exit_unconfirmed", "Bluetooth disconnected before transfer exit was acknowledged. Reconnect and verify device state.")
-        responseType != 1 || errorCode != 0 -> FlutterError("device_error", "Device did not acknowledge transfer exit.")
+        !modeAcknowledged(9, responseType, workType, errorCode) -> FlutterError("device_error", "Device did not acknowledge transfer exit.")
         else -> null
     }
     fun safeName(name: String): Boolean = name.isNotEmpty() && name.toByteArray(Charsets.UTF_8).size <= 255 && name != "." && name != ".." &&
@@ -24,8 +32,18 @@ internal object DevicePolicy {
     }
     fun ipv4(value: String): Boolean {
         val parts = value.split('.')
-        return parts.size == 4 && parts.all { it.isNotEmpty() && it.all(Char::isDigit) && it.toIntOrNull() in 0..255 } &&
+        return parts.size == 4 && parts.all { it.length in 1..3 && it.all(Char::isDigit) && (it == "0" || !it.startsWith('0')) && it.toInt() in 0..255 } &&
             (parts[0] == "10" || (parts[0] == "192" && parts[1] == "168") || (parts[0] == "172" && parts[1].toInt() in 16..31) || (parts[0] == "169" && parts[1] == "254"))
+    }
+    /** True when [target] lies in [local]'s prefix; API-24-safe replacement for IpPrefix. */
+    fun sameSubnet(local: java.net.InetAddress, prefixLength: Int, target: java.net.InetAddress): Boolean {
+        val a = local.address; val b = target.address
+        if (a.size != b.size || prefixLength !in 0..a.size * 8) return false
+        for (bit in 0 until prefixLength) {
+            val mask = 0x80 ushr (bit % 8)
+            if ((a[bit / 8].toInt() and mask) != (b[bit / 8].toInt() and mask)) return false
+        }
+        return true
     }
     fun officialPeer(peer: String?, deviceName: String?, mac: String): Boolean {
         val address = mac.replace(":", "").uppercase(Locale.US)

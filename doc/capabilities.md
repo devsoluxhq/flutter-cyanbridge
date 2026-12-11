@@ -34,7 +34,12 @@ not a probe of the connected model. There is no retail-model allowlist or brand
 denylist. `ready` checks the reported Bluetooth/permission state; it does not
 certify a connection, Wi-Fi media path or maintenance approval. A plain
 `getAvailability()` excludes additional Android media permissions; request those
-explicitly with `requestPermissions(mediaTransfer: true)`. iOS hotspot/local-network
+explicitly with `requestPermissions(mediaTransfer: true)`. Where Android needs
+location (Bluetooth scanning before Android 12, Wi-Fi Direct before Android 13), the
+plugin declares and requests `ACCESS_FINE_LOCATION` together with
+`ACCESS_COARSE_LOCATION`, both capped at API 32, because Android 12 ignores a
+fine-only request; an approximate-only grant leaves those features unavailable.
+iOS hotspot/local-network
 requirements are checked when using the network. Profile enumeration does not
 check feature evidence, expiry or the current unit; operation-time native checks
 remain authoritative. OTA/DFU and preview are separate APIs, not `commands` entries.
@@ -48,6 +53,11 @@ not a connection ID or authenticated hardware approval. Heartbeats are one-shot;
 the plugin starts no background timer. Disabling the iOS device Bluetooth switch
 may disconnect before acknowledgement; that outcome is an error. Check `commands`
 before invoking platform-specific controls.
+On Android, a mode command counts as acknowledged only when the response echoes the
+requested mode. The supplied SDK parses a device status only for capture, recording,
+AI photo, recognition and translation-start modes; stop-video, find-device,
+speaking and stop-translation responses carry no status, so their acknowledgement is
+the echo alone. Recording-setting writes are confirmed by reading the settings back.
 Android audio settings return `RecordingSettings.angle == null`, since the supplied
 SDK omits that response field. Android audio writes accept only the default
 null/zero angle; iOS reports and configures its vendor audio direction. Video angles

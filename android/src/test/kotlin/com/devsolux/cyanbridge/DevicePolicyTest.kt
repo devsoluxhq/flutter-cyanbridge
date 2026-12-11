@@ -28,6 +28,32 @@ class DevicePolicyTest {
         assertTrue(DevicePolicy.officialPeer("M01_C4E3BFC3A402", "Hey_Cyan_M01", "C4:E3:BF:C3:A4:02"))
         assertFalse(DevicePolicy.officialPeer("Samsung TV", "Hey_Cyan_M01", "C4:E3:BF:C3:A4:02"))
     }
+    @Test fun `IPv4 endpoints are canonical private addresses`() {
+        for (good in listOf("10.0.0.1", "192.168.49.2", "172.16.0.1", "169.254.1.1", "192.168.0.10")) assertTrue(good, DevicePolicy.ipv4(good))
+        for (bad in listOf("010.0.0.1", "192.168.049.2", "10.0.0.01", "10.0.0.0001", "8.8.8.8", "10.0.0", "10.0.0.256", "10.0.0.-1", " 10.0.0.1")) assertFalse(bad, DevicePolicy.ipv4(bad))
+    }
+    @Test fun `subnet matching masks only the prefix bits`() {
+        fun ip(value: String) = java.net.InetAddress.getByName(value)
+        assertTrue(DevicePolicy.sameSubnet(ip("192.168.49.1"), 24, ip("192.168.49.200")))
+        assertFalse(DevicePolicy.sameSubnet(ip("192.168.49.1"), 24, ip("192.168.50.1")))
+        assertTrue(DevicePolicy.sameSubnet(ip("192.168.49.1"), 23, ip("192.168.48.7")))
+        assertFalse(DevicePolicy.sameSubnet(ip("192.168.49.129"), 25, ip("192.168.49.1")))
+        assertTrue(DevicePolicy.sameSubnet(ip("10.1.2.3"), 0, ip("172.16.0.1")))
+        assertFalse(DevicePolicy.sameSubnet(ip("10.1.2.3"), 33, ip("10.1.2.3")))
+        assertFalse(DevicePolicy.sameSubnet(ip("fe80::1"), 64, ip("192.168.49.1")))
+    }
+    @Test fun `partial downloads left by a killed process are swept`() {
+        val root = kotlin.io.path.createTempDirectory("cyanbridge-media").toFile()
+        try {
+            val transfer = File(root, "a").apply { mkdirs() }
+            val partial = File(transfer, ".download-123.part").apply { writeText("x") }
+            val photo = File(transfer, "photo.jpg").apply { writeText("x") }
+            val other = File(transfer, ".download-123.tmp").apply { writeText("x") }
+            AtomicMediaDownload.sweepPartials(root)
+            assertFalse(partial.exists()); assertTrue(photo.exists()); assertTrue(other.exists())
+            AtomicMediaDownload.sweepPartials(File(root, "missing"))
+        } finally { root.deleteRecursively() }
+    }
     @Test fun `stale leases cannot release newer operations`() {
         val session = SessionCoordinator()
         val old = session.acquire()!!

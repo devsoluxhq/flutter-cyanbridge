@@ -1,6 +1,7 @@
 package com.devsolux.cyanbridge
 
 import com.oudmon.ble.base.communication.bigData.resp.ClassBluetoothResponse
+import com.oudmon.ble.base.communication.bigData.resp.GlassModelControlResponse
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -35,9 +36,28 @@ class CommandContractTest {
     @Test fun transferExitRequiresAnActualDeviceAcknowledgement() {
         assertEquals("device_exit_unconfirmed", DevicePolicy.transferExitError(false)?.code)
         assertNotNull(DevicePolicy.transferExitError(true))
-        assertNotNull(DevicePolicy.transferExitError(true, 2, 0))
-        assertNotNull(DevicePolicy.transferExitError(true, 1, 1))
-        assertNull(DevicePolicy.transferExitError(true, 1, 0))
+        assertNotNull(DevicePolicy.transferExitError(true, 2, 9, 0))
+        assertNotNull(DevicePolicy.transferExitError(true, 1, 4, 0))
+        assertNotNull(DevicePolicy.transferExitError(true, 1, null, 0))
+        assertNull(DevicePolicy.transferExitError(true, 1, 9, 1))
+    }
+    @Test fun realVendorParserReportsStatusOnlyForListedModes() {
+        fun response(mode: Int, status: Int) = GlassModelControlResponse().apply {
+            acceptData(ByteArray(12).also { it[7] = 1; it[8] = mode.toByte(); it[9] = status.toByte() })
+        }
+        fun acknowledged(mode: Int, rsp: GlassModelControlResponse) = DevicePolicy.modeAcknowledged(mode, rsp.dataType, rsp.glassWorkType, rsp.errorCode)
+        for (mode in listOf(1, 2, 6, 7, 8, 11, 12, 18)) {
+            assertTrue(acknowledged(mode, response(mode, 0)))
+            assertFalse(acknowledged(mode, response(mode, 3)))
+        }
+        // The SDK leaves errorCode at its default 1 for these modes; only the echoed mode acknowledges them.
+        for (mode in listOf(3, 9, 13, 16, 17, 19)) {
+            val rsp = response(mode, 0)
+            assertEquals(1, rsp.errorCode)
+            assertTrue(acknowledged(mode, rsp))
+            assertFalse(acknowledged(mode, response(1, 0)))
+        }
+        assertFalse(acknowledged(3, GlassModelControlResponse().apply { acceptData(ByteArray(12).also { it[7] = 2; it[8] = 3 }) }))
     }
     @Test fun sameVersionTargetsCannotMakeAnIntermediatePairLookComplete() {
         fun fixture() = JSONObject("""{

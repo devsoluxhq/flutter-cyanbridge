@@ -115,7 +115,9 @@ class CyanBridgePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, CyanBri
         if (activity == null) { callback(Result.failure(FlutterError("activity_unavailable", "Request permissions from a foreground Flutter activity."))); return }
         permissionsReply = callback
         permissionMedia = mediaTransfer
-        try { ActivityCompat.requestPermissions(activity, required.toTypedArray(), PERMISSION_REQUEST) }
+        // Android 12+ ignores a FINE location request that does not also ask for COARSE.
+        val request = if (Manifest.permission.ACCESS_FINE_LOCATION in required) required + Manifest.permission.ACCESS_COARSE_LOCATION else required
+        try { ActivityCompat.requestPermissions(activity, request.distinct().toTypedArray(), PERMISSION_REQUEST) }
         catch (e: Exception) { permissionsReply = null; callback(Result.failure(FlutterError("permission_request", e.message))) }
     }
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray): Boolean {
@@ -227,7 +229,7 @@ class CyanBridgePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, CyanBri
                 if (!initialized || device?.address != deviceId) return@post
                 if (connected) {
                     if (state == NativeConnectionState.DISCONNECTING) BleOperateManager.getInstance().disconnect()
-                    else deviceName = device?.name
+                    else deviceName = try { device?.name } catch (_: SecurityException) { null }
                 } else disconnected(FlutterError("disconnected", "The glasses disconnected."))
             }
         }
@@ -327,8 +329,9 @@ class CyanBridgePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, CyanBri
             fun control(bytes: ByteArray, expected: Int, convert: (GlassModelControlResponse) -> NativeCommandReply = { NativeCommandReply() }) {
                 sdk.glassesControl(bytes) { _, rsp ->
                     if (rsp == null || rsp.dataType != expected) bad("Unexpected command response.")
-                    else if (expected == 1 && rsp.errorCode != 0) bad("Device rejected command (code=${rsp.errorCode}, mode=${rsp.workTypeIng}).")
-                    else ok(convert(rsp))
+                    else if (expected == 1 && rsp.glassWorkType != bytes[2].toInt()) bad("Unexpected command response.")
+                    else if (expected == 1 && !DevicePolicy.modeAcknowledged(bytes[2].toInt(), rsp.dataType, rsp.glassWorkType, rsp.errorCode)) bad("Device rejected command (code=${rsp.errorCode}, mode=${rsp.workTypeIng}).")
+                    else try { ok(convert(rsp)) } catch (e: FlutterError) { finish(current, Result.failure(e)) }
                 }
             }
             when (request.command) {
@@ -397,7 +400,21 @@ class CyanBridgePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, CyanBri
                         if (audio && angle != 0L) throw FlutterError("unsupported", "The Android SDK supports only the default audio angle.")
                         byteArrayOf(2, type.toByte(), angle.toByte(), r.durationSeconds.toByte(), (r.durationSeconds shr 8).toByte())
                     } else byteArrayOf(1, type.toByte())
-                    control(bytes, type) { rsp -> NativeCommandReply(recording = NativeRecordingSettings((if (audio) rsp.recordAudioDuration else rsp.videoDuration).toLong(), if (audio) null else (rsp.videoAngle and 255).toLong())) }
+                    fun recording(rsp: GlassModelControlResponse) = NativeRecordingSettings((if (audio) rsp.recordAudioDuration else rsp.videoDuration).toLong(), if (audio) null else (rsp.videoAngle and 255).toLong())
+                    if (!setting) control(bytes, type) { rsp -> NativeCommandReply(recording = recording(rsp)) }
+                    else sdk.glassesControl(bytes) { _, written ->
+                        if (written == null || written.dataType != type) { bad("Unexpected command response."); return@glassesControl }
+                        // A write acknowledgement is not proof: read the settings back, as SET_VOLUME does.
+                        main.post {
+                            if (!sessions.owns(current)) return@post
+                            val r = request.recording!!
+                            control(byteArrayOf(1, type.toByte()), type) { rsp ->
+                                val value = recording(rsp)
+                                if (value.durationSeconds != r.durationSeconds || (!audio && value.angle != (r.angle ?: 0L))) throw FlutterError("device_error", "Recording settings readback differs.")
+                                NativeCommandReply(recording = value)
+                            }
+                        }
+                    }
                 }
                 NativeCommand.GET_VOICE_WAKEUP, NativeCommand.SET_VOICE_WAKEUP -> {
                     val setting = request.command == NativeCommand.SET_VOICE_WAKEUP

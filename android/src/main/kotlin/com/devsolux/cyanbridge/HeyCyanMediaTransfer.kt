@@ -9,6 +9,7 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.net.Uri
 import android.net.wifi.p2p.*
+import android.os.Build
 import android.os.Handler
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
@@ -16,6 +17,8 @@ import com.oudmon.ble.base.bluetooth.BleOperateManager
 import com.oudmon.ble.base.communication.LargeDataHandler
 import java.io.*
 import java.net.HttpURLConnection
+import java.net.InetAddress
+import java.net.Proxy
 import java.net.URL
 import java.nio.charset.CodingErrorAction
 import java.util.UUID
@@ -67,7 +70,9 @@ internal class HeyCyanMediaTransfer(
     private var files = emptyList<String>()
     private var endTimeout: Runnable? = null
     private val results = mutableMapOf<String, NativeMediaFile>()
-    private val destination = File(context.filesDir, "cyanbridge/$id")
+    // No-backup storage: personal media must not count against Auto Backup's 25 MB quota.
+    private val mediaRoot = File(context.noBackupFilesDir, "cyanbridge")
+    private val destination = File(mediaRoot, id)
     private val poll = object : Runnable {
         override fun run() {
             if (cancelled || beginReply == null) return
@@ -98,6 +103,8 @@ internal class HeyCyanMediaTransfer(
         deadline = SystemClock.elapsedRealtime() + timeoutMillis
         try {
             if (p2p == null) throw FlutterError("unsupported", "Wi-Fi Direct is unavailable on this device.")
+            // Only one transfer owns the device session, so no other download is writing here.
+            if (networkReady == null) AtomicMediaDownload.sweepPartials(mediaRoot)
             channel = p2p.initialize(context, main.looper) { main.post { cancel(FlutterError("network_lost", "Wi-Fi Direct channel closed.")) } }
             val ch = channel ?: throw FlutterError("network_error", "Cannot initialize Wi-Fi Direct.")
             val filter = IntentFilter().apply {
@@ -106,24 +113,24 @@ internal class HeyCyanMediaTransfer(
             }
             ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
             registered = true
-            connectivity.registerNetworkCallback(NetworkRequest.Builder().clearCapabilities().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), networkCallback)
+            connectivity.registerNetworkCallback(wifiRequest(), networkCallback)
             networkRegistered = true
             p2p.requestConnectionInfo(ch) { existing ->
                 if (cancelled) return@requestConnectionInfo
                 if (existing.groupFormed) { cancel(FlutterError("network_in_use", "An existing Wi-Fi Direct group must be closed by its owner first.")); return@requestConnectionInfo }
-                p2p.discoverPeers(ch, object : WifiP2pManager.ActionListener {
+                try { p2p.discoverPeers(ch, object : WifiP2pManager.ActionListener {
                     override fun onSuccess() {
                         if (cancelled) return
                         if (deviceMode != null) LargeDataHandler.getInstance().glassesControl(byteArrayOf(2, 1, deviceMode.toByte())) { _, rsp -> main.post {
                             if (deviceMode == 5 && (rsp == null || rsp.dataType != 1 || rsp.glassWorkType != 5 || rsp.otaStatus != 1)) { cancel(FlutterError("device_error", "Glasses did not acknowledge OTA readiness.")); return@post }
-                            if (!cancelled && rsp?.p2pIp?.let(DevicePolicy::ipv4) == true) onIp(rsp.p2pIp)
                             // Some firmware populates the callback's error field before transfer evidence.
-                            // The bounded operation waits for the actual BLE endpoint and matching network.
+                            // The endpoint comes only from the 0x08 BLE notification: the SDK's p2pIp
+                            // repeats byte 12 as the last octet and is never a trustworthy address.
                         } }
                         main.post(poll)
                     }
                     override fun onFailure(reason: Int) { cancel(FlutterError("network_error", "Wi-Fi Direct discovery failed ($reason). Check permissions and Location/Wi-Fi settings.")) }
-                })
+                }) } catch (e: SecurityException) { cancel(FlutterError("permission_denied", "Wi-Fi permission was revoked before discovery.")) }
             }
         } catch (e: Exception) { cancel(e) }
     }
@@ -134,7 +141,9 @@ internal class HeyCyanMediaTransfer(
     }
     private fun peers(list: WifiP2pDeviceList) {
         if (cancelled || connectSent) return
-        val peer = list.deviceList.firstOrNull { DevicePolicy.officialPeer(it.deviceName, name, mac) } ?: return
+        val matches = list.deviceList.filter { DevicePolicy.officialPeer(it.deviceName, name, mac) }
+        if (matches.size > 1) { cancel(FlutterError("network_error", "Several Wi-Fi Direct peers claim these glasses; move away from the other device and retry.")); return }
+        val peer = matches.singleOrNull() ?: return
         connectSent = true
         val config = WifiP2pConfig().apply { deviceAddress = peer.deviceAddress }
         try {
@@ -153,17 +162,18 @@ internal class HeyCyanMediaTransfer(
     private fun resolveNetwork() {
         val address = ip ?: return
         if (cancelled || !groupFormed || manifestStarted) return
+        val target = InetAddress.getByName(address)
         val candidates = networks.entries.filter { (_, links) ->
             val iface = links.interfaceName.orEmpty()
             iface.contains("p2p", true) || iface.contains("wfd", true) ||
-                links.linkAddresses.any { android.net.IpPrefix(it.address, it.prefixLength).contains(java.net.InetAddress.getByName(address)) }
+                links.linkAddresses.any { DevicePolicy.sameSubnet(it.address, it.prefixLength, target) }
         }
         val direct = candidates.filter { (_, links) -> links.interfaceName.orEmpty().let { it.contains("p2p", true) || it.contains("wfd", true) } }
         network = (direct.singleOrNull() ?: candidates.singleOrNull())?.key
         val route = network ?: return
         manifestStarted = true
         if (networkReady != null) {
-            val local = networks[route]?.linkAddresses?.filter { it.address is java.net.Inet4Address && it.address.hostAddress != address && DevicePolicy.ipv4(it.address.hostAddress.orEmpty()) && android.net.IpPrefix(it.address, it.prefixLength).contains(java.net.InetAddress.getByName(address)) }?.singleOrNull()?.address?.hostAddress
+            val local = networks[route]?.linkAddresses?.filter { it.address is java.net.Inet4Address && it.address.hostAddress != address && DevicePolicy.ipv4(it.address.hostAddress.orEmpty()) && DevicePolicy.sameSubnet(it.address, it.prefixLength, target) }?.singleOrNull()?.address?.hostAddress
             if (local == null) { cancel(FlutterError("network_error", "Cannot select an unambiguous local device-network address.")); return }
             beginReply = null; main.removeCallbacks(poll)
             networkReady.invoke(route, address, local)
@@ -228,7 +238,8 @@ internal class HeyCyanMediaTransfer(
     private fun open(route: Network, address: String, filename: String): HttpURLConnection {
         if (cancelled) throw FlutterError("cancelled", "Transfer closed.")
         val uri = Uri.Builder().scheme("http").encodedAuthority(address).appendPath("files").appendPath(filename).build()
-        val connection = route.openConnection(URL(uri.toString())) as HttpURLConnection
+        // Device URLs never go through a system or network proxy.
+        val connection = route.openConnection(URL(uri.toString()), Proxy.NO_PROXY) as HttpURLConnection
         activeHttp = connection
         connection.connectTimeout = 10000
         connection.readTimeout = 60000
@@ -251,7 +262,7 @@ internal class HeyCyanMediaTransfer(
         try {
             LargeDataHandler.getInstance().glassesControl(byteArrayOf(2, 1, 9)) { _, response -> main.post {
                 if (endReply == null) return@post
-                finishEnd(DevicePolicy.transferExitError(true, response?.dataType, response?.errorCode))
+                finishEnd(DevicePolicy.transferExitError(true, response?.dataType, response?.glassWorkType, response?.errorCode))
             } }
         } catch (e: Exception) { finishEnd(e) }
     }
@@ -294,7 +305,9 @@ internal class HeyCyanMediaTransfer(
             if (finished) return
             finished = true
             cleanupTimeout?.let(main::removeCallbacks)
-            try { ch?.close() } catch (e: Exception) { releaseError = e }; channel = null
+            // Channel.close() exists from API 27; older channels are released with the manager.
+            if (Build.VERSION.SDK_INT >= 27) try { ch?.close() } catch (e: Exception) { releaseError = e }
+            channel = null
             val finalError = error ?: cleanupError ?: releaseError
             closed(finalError)
             cleanupCallbacks.complete(finalError)
@@ -313,6 +326,12 @@ internal class HeyCyanMediaTransfer(
             })
         } catch (e: Exception) { complete(e) }
     }
+    /** Matches any Wi-Fi network, including P2P groups without internet; clearCapabilities() needs API 30. */
+    private fun wifiRequest(): NetworkRequest = NetworkRequest.Builder().apply {
+        if (Build.VERSION.SDK_INT >= 30) clearCapabilities()
+        else listOf(NetworkCapabilities.NET_CAPABILITY_INTERNET, NetworkCapabilities.NET_CAPABILITY_NOT_RESTRICTED,
+            NetworkCapabilities.NET_CAPABILITY_TRUSTED, NetworkCapabilities.NET_CAPABILITY_NOT_VPN).forEach { removeCapability(it) }
+    }.addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build()
     private fun readBounded(input: InputStream, limit: Int): ByteArray {
         val output = ByteArrayOutputStream()
         val buffer = ByteArray(8192)
@@ -332,7 +351,7 @@ internal object AtomicMediaDownload {
     fun write(input: InputStream, output: File, expected: Long, cancelled: () -> Boolean, progress: (Long) -> Unit): File {
         if (expected > MAX_BYTES) throw FlutterError("file_too_large", "Media exceeds the 2 GiB download limit.")
         if (!output.parentFile!!.isDirectory && !output.parentFile!!.mkdirs()) throw IOException("Cannot create media directory.")
-        val temporary = File.createTempFile(".download-", ".part", output.parentFile)
+        val temporary = File.createTempFile(PARTIAL_PREFIX, PARTIAL_SUFFIX, output.parentFile)
         try {
             var count = 0L
             var lastProgress = 0L
@@ -356,5 +375,13 @@ internal object AtomicMediaDownload {
             return output
         } finally { temporary.delete() }
     }
+    /** Removes partial files a killed process left behind; completed media is kept. */
+    fun sweepPartials(root: File) {
+        root.listFiles()?.filter(File::isDirectory)?.forEach { dir ->
+            dir.listFiles()?.filter { it.isFile && it.name.startsWith(PARTIAL_PREFIX) && it.name.endsWith(PARTIAL_SUFFIX) }?.forEach { it.delete() }
+        }
+    }
     const val MAX_BYTES = 2L * 1024 * 1024 * 1024
+    private const val PARTIAL_PREFIX = ".download-"
+    private const val PARTIAL_SUFFIX = ".part"
 }

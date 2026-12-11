@@ -27,6 +27,11 @@ vendor SDK hashes and the result of each case on Android and physical iOS:
 - Compare the diagnostic vendor MAC with the expected device, while retaining the
   platform connection ID for session and approval checks. Test find-device and
   recognition/playback/translation start/stop, rejection and timeout behavior.
+- On Android, confirm each mode response echoes the requested mode, including
+  stop-video, find-device, start/stop speaking, stop-translation and transfer exit
+  (mode 9), whose status the supplied SDK does not parse. Ending a transfer must not
+  disconnect Bluetooth. Request media permissions on Android 12/12L and confirm the
+  fine/coarse location prompt.
 - On iOS, verify Bluetooth status including `false`, explicit switch changes and
   disconnect-before-acknowledgement. Verify one-shot voice heartbeat and each AI
   speaking-state hint against device behavior; host audio/speech remain separate.
