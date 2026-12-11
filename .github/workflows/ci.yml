@@ -18,6 +18,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      - name: Free runner disk space for the Android emulator
+        # Unused preinstalled toolchains; three APK builds plus the emulator
+        # system image otherwise exhaust the hosted runner's disk.
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/share/swift
+          df -h /
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -65,6 +71,9 @@ jobs:
         env:
           ANDROID_AVD_HOME: ${{ runner.temp }}/cyanbridge-avd
         run: |
+          # The APK builds above are verified; integration_test rebuilds its own debug APK.
+          rm -rf build/app
+          df -h /
           sdk_root="${ANDROID_HOME:?Android SDK is required}"
           mkdir -p "$ANDROID_AVD_HOME"
           timeout 300 "$sdk_root/cmdline-tools/latest/bin/sdkmanager" 'platform-tools' 'emulator' 'system-images;android-36;google_apis;x86_64'
@@ -132,7 +141,10 @@ jobs:
           CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test
         working-directory: example/ios
       - name: Test native registration and simulator capability errors
-        run: flutter test integration_test -d "$CYANBRIDGE_IOS_SIMULATOR_ID"
+        # xcodebuild tests on a clone, so boot the selected simulator for Flutter.
+        run: |
+          xcrun simctl bootstatus "$CYANBRIDGE_IOS_SIMULATOR_ID" -b
+          flutter test integration_test -d "$CYANBRIDGE_IOS_SIMULATOR_ID"
         working-directory: example
       - name: Verify clean CocoaPods consumer
         run: bash tool/check_cocoapods_consumer.sh
