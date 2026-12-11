@@ -1,3 +1,15 @@
+## Unreleased
+
+- Requires Flutter 3.50.3 / Dart 3.14.3 (`sdk: ^3.14.3`, `flutter: '>=3.50.3'`);
+  `.fvmrc` pins Flutter 3.50.3.
+- Android builds with AGP 9.3.1, Gradle 9.5.0 and Kotlin 2.4.20, as Flutter 3.50
+  requires AGP 9.1.1+ and Gradle 9.3.1+.
+- The plugin declares a Kotlin JVM target of 17, so apps on Flutter's default
+  `android.builtInKotlin=false` compile it with Java 17 bytecode.
+- The example enables AGP's new DSL and migrates from the deprecated
+  `package:flutter/material.dart` to `package:material_ui`.
+- Platform bindings are regenerated with Pigeon 30.0.4; the API is unchanged.
+
 ## 1.0.0
 
 Initial release.
