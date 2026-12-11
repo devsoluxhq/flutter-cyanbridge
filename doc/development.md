@@ -15,6 +15,7 @@ cd example
 flutter analyze --fatal-infos
 flutter test
 flutter build apk --debug
+flutter build apk --debug -P android.newDsl=false -P android.builtInKotlin=false
 flutter build apk --release
 cd android
 ./gradlew :flutter_cyanbridge:testDebugUnitTest
@@ -75,7 +76,8 @@ collection, which previously stalled locally; it does not disable tests.
 CI checks package/example/native version consistency and local file targets in
 inline Markdown links, including negative fixtures for these checks. It also checks generated
 bindings, strict root/example analysis, unit/widget/native
-tests, SDK hashes, package dry-run validation, Android debug/release and iOS
+tests, SDK hashes, package dry-run validation, Android debug (built-in Kotlin and
+Flutter's default Kotlin/DSL flags)/release and iOS
 SPM/CocoaPods device/Simulator builds. Native registration/default-gate integration
 runs on both iOS Simulator and an isolated Android API-36 emulator. Android boot
 and SDK installation are bounded, and cleanup stops only that job's emulator.
