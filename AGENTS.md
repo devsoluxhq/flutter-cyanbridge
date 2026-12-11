@@ -45,3 +45,9 @@ Maintenance owns the same exclusive native session as commands/media. Host-signe
 validation profiles pin actual accepted physical units; do not add fake approvals.
 Keep interrupted-update and external-preview-exit journals until fresh reconciliation.
 Never treat 100% progress, local teardown or callback detachment as hardware success.
+
+## Git
+
+Work on `main` only; do not create or keep other local or remote branches.
+When committing is authorized, split work into logical commits (one concern
+each, generated files with their source) and push `main` only when authorized.

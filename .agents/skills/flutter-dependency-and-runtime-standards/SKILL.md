@@ -38,7 +38,8 @@ remains authoritative for architecture, vendor SDK and hardware rules.
 - Native platform changes only where the Flutter upgrade requires them. Vendor
   binaries, AndroidX/Media3 libraries, app IDs, signing, permissions and iOS
   deployment targets stay unchanged unless a documented migration requires it.
-- Do not commit, push, publish or deploy without explicit authorization.
+- Do not commit, push, publish or deploy without explicit authorization. When
+  authorized, follow the Git rules in `AGENTS.md`: logical commits on `main`.
 
 ## Procedure
 
