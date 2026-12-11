@@ -3,6 +3,12 @@ description: HeyCyan smart glasses plugin for Flutter with native Android/iOS co
 version: 1.0.0
 repository: https://github.com/devsoluxhq/flutter-cyanbridge
 issue_tracker: https://github.com/devsoluxhq/flutter-cyanbridge/issues
+topics:
+  - smart-glasses
+  - heycyan
+  - wearables
+  - bluetooth
+  - camera
 
 environment:
   sdk: ^3.14.3
