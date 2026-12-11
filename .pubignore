@@ -26,3 +26,4 @@ coverage/
 **/*.iml
 **/.DS_Store
 AGENTS.md
+.agents/
