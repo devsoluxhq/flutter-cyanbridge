@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_cyanbridge/flutter_cyanbridge.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Native app-bundled profiles remain the only hardware approval authority.
 class MaintenancePage extends StatefulWidget {

@@ -4,11 +4,11 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_cyanbridge/src/generated/cyan_bridge.g.dart';
 import 'package:flutter_cyanbridge_example/compatibility_page.dart';
 import 'package:flutter_cyanbridge_example/main.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'support/native_host.dart';
 

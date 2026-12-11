@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import 'package:flutter/material.dart';
 import 'package:flutter_cyanbridge/flutter_cyanbridge.dart';
 import 'package:flutter_cyanbridge_example/main.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import 'package:flutter/material.dart';
 import 'package:flutter_cyanbridge/flutter_cyanbridge.dart';
+import 'package:material_ui/material_ui.dart';
 
 typedef RunDeviceAction = Future<void> Function(
   String label,

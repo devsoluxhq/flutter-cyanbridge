@@ -7,8 +7,8 @@ import 'device_settings.dart';
 import 'maintenance_page.dart';
 import 'validation_page.dart';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_cyanbridge/flutter_cyanbridge.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();

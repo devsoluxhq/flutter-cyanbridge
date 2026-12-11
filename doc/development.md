@@ -67,6 +67,10 @@ consumers are removed; failed consumers are retained at the printed path. The ma
 example and global Flutter configuration are untouched. Do not manufacture a
 simulator QCSDK slice.
 
+The example imports `package:material_ui`; Flutter 3.50 deprecates the in-framework
+`package:flutter/material.dart` library. The plugin library depends only on
+`widgets.dart` and `services.dart`.
+
 Run Flutter commands serially in one checkout, including analysis/pub operations,
 integration tests and normal builds: these regenerate shared plugin registration
 and build configuration. After integration testing, a normal build restores
