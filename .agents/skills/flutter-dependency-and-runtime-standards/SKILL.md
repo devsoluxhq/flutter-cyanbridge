@@ -23,8 +23,11 @@ remains authoritative for architecture, vendor SDK and hardware rules.
 
 ## Invariants
 
-- Package and example stay at version `1.0.0`; record changes under
-  `## Unreleased` in `CHANGELOG.md` without inventing a release or date.
+- Package, example, Gradle and podspec versions change together, only in an
+  authorized release (see
+  [flutter-release-and-publishing](../flutter-release-and-publishing/SKILL.md)).
+  Record changes under `## Unreleased` in `CHANGELOG.md` without inventing a
+  version or date.
 - Two independent resolution roots: the plugin (`/`, its `pubspec.lock` is
   gitignored library policy) and `example/` (tracked `pubspec.lock`). A root
   `flutter pub upgrade` also resolves `example/`. There is no Pub workspace.

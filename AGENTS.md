@@ -7,6 +7,9 @@
 - Flutter `3.50.3` stable / Dart `3.14.3`, pinned in `.fvmrc`.
 - SDK, dependency, Gradle and agent-skill upgrades follow
   [flutter-dependency-and-runtime-standards](.agents/skills/flutter-dependency-and-runtime-standards/SKILL.md).
+- Releases, pub.dev publishing under the `devsolux.com` verified publisher, tags
+  and GitHub releases follow
+  [flutter-release-and-publishing](.agents/skills/flutter-release-and-publishing/SKILL.md).
 - Official Flutter/Dart agent skills from `flutter/agent-plugins` live in
   `.agents/skills/`, are linked into `.claude/skills/` and are pinned in
   `skills-lock.json`. Refresh them with the skills CLI; never edit them in place.

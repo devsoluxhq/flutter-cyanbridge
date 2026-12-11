@@ -96,5 +96,6 @@ runs on both iOS Simulator and an isolated Android API-36 emulator. Android boot
 and SDK installation are bounded, and cleanup stops only that job's emulator.
 Physical checks use [hardware-acceptance.md](hardware-acceptance.md), separately
 from automated results.
-`flutter pub publish --dry-run` validates packaging only; actual publication and
-vendor distribution rights are separate release requirements.
+`flutter pub publish --dry-run` validates packaging only. Publication, the
+`devsolux.com` verified publisher and GitHub releases follow
+[flutter-release-and-publishing](../.agents/skills/flutter-release-and-publishing/SKILL.md).
