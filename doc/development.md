@@ -22,8 +22,15 @@ cd android
 ```
 
 Choose Flutter's compatible JDK; the local verification used Android Studio's JBR.
-`android.newDsl=false` is required by this Flutter version's AGP integration.
-Do not add the separate Kotlin Android plugin alongside built-in Kotlin.
+Flutter 3.50 requires AGP 9.1.1+, Gradle 9.3.1+ and, when applied, KGP 2.4.10+;
+it warns below AGP 9.3.1, Gradle 9.5.0 and KGP 2.4.20 and does not support AGP 10.
+The example enables `android.newDsl=true` with built-in Kotlin. Flutter's app
+template still defaults to `android.newDsl=false` and `android.builtInKotlin=false`,
+where Flutter applies the Kotlin Android plugin to this plugin, so keep that
+configuration building with the `-P` overrides above. The plugin and example
+declare a Kotlin JVM target of 17 to match Java 17 bytecode under either setting.
+Do not add the separate Kotlin Android plugin alongside built-in Kotlin. The
+Gradle wrapper scripts and jar are Flutter's own; change only `distributionUrl`.
 LocalBroadcastManager deprecation warnings come from the vendor callback transport;
 replace it only when a vendor SDK offers another transport.
 

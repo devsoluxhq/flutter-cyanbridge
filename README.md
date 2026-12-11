@@ -200,10 +200,11 @@ See [architecture](doc/architecture.md) for ownership and data flow, and
 [development](doc/development.md) for native builds, generated-contract checks
 and the [hardware acceptance checklist](doc/hardware-acceptance.md).
 
-Android uses AGP `9.1.0`, Gradle `9.3.1`, built-in Kotlin `2.4.0`, compile SDK 36 and
-Java 17 bytecode. The example retains `android.newDsl=false` for Flutter `3.47.7`
-compatibility. Flutter pins some transitive dependencies; newer incompatible
-transitive versions are not forced into the project.
+Android uses AGP `9.3.1`, Gradle `9.5.0`, Kotlin `2.4.20`, compile SDK 36 and
+Java 17 bytecode. The example uses AGP's new DSL with built-in Kotlin; consumers
+on Flutter's default `android.newDsl=false` and `android.builtInKotlin=false`
+are verified separately. Flutter pins some transitive dependencies; newer
+incompatible transitive versions are not forced into the project.
 
 OTA/DFU and live H264 RTSP preview are available through native, explicitly gated
 APIs. The plugin bundles no approved hardware profiles. Firmware updates require
