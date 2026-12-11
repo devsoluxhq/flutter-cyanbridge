@@ -102,6 +102,13 @@ backgrounding, engine/activity loss, network loss or an unsafe-stage error ends
 local ownership and retains a recovery journal. These measures cannot guarantee
 power or prevent OS termination.
 
+Every stage has a deadline. While a flash stage reports new progress, the plugin
+re-arms that stage's deadline as an inactivity limit (Wi-Fi 300 s, Android BLE
+180 s; iOS BLE also requires each 1 KiB packet acknowledgement within 15 s), the
+590 s overall deadline and, on Android, the wake lock. A slow but healthy flash of
+a large validated image is therefore not aborted mid-write by a fixed budget, while
+a stalled flash still fails and keeps its recovery journal.
+
 No verified mid-flash abort exists in the supplied Android SDK. Cancellation after
 entering OTA fails with `cancellation_unsafe`. Disconnecting, killing the app or
 losing permissions is an interruption, not a safe cancellation. Cleanup never

@@ -31,6 +31,7 @@ internal class HeyCyanFirmwareUpdate(
     private var server: FirmwareHttpServer? = null
     private var dfu: BleDfuManager? = null
     private var wake: PowerManager.WakeLock? = null
+    private var progressMark = -1
     private val journal = MaintenanceJournal(context)
     private val directory = File(context.noBackupFilesDir, "cyanbridge-ota/$id")
     private val wifi = File(directory, "firmware.swu")
@@ -42,6 +43,7 @@ internal class HeyCyanFirmwareUpdate(
         if (terminal) return
         try {
         phase = value
+        progressMark = -1
         journal.write(status())
         emit(NativeEvent(NativeEventKind.MAINTENANCE, maintenance = status()))
         deadline?.let(main::removeCallbacks)
@@ -104,8 +106,8 @@ internal class HeyCyanFirmwareUpdate(
     }
     private fun startWifi() {
         try {
-            wake = context.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "CyanBridge:Firmware").apply { setReferenceCounted(false); acquire(600000) }
-            overall = Runnable { fail(FlutterError("timeout", "Overall update deadline exceeded.")) }.also { main.postDelayed(it, 590000) }
+            wake = context.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "CyanBridge:Firmware").apply { setReferenceCounted(false); acquire(WAKE_MILLIS) }
+            armOverall()
             // A mode transition is conservatively considered unsafe until reconciled.
             unsafe = true
             stage("wifi_starting", 60000) {
@@ -113,7 +115,7 @@ internal class HeyCyanFirmwareUpdate(
                 network = HeyCyanMediaTransfer(context, main, device, name, emit,
                     { error -> if (error != null) fail(error) }, deviceMode = 5,
                     networkReady = { _, glassesIp, local ->
-                        stage("wifi_flashing", 300000) {
+                        stage("wifi_flashing", WIFI_FLASH_MILLIS) {
                             val service = FirmwareHttpServer(wifi, local, glassesIp) { error -> main.post { if (phase == "wifi_flashing") fail(error) } }
                             server = service
                             val url = service.start()
@@ -132,7 +134,11 @@ internal class HeyCyanFirmwareUpdate(
                 if (terminal || data.size < 7) return@post
                 when (data[6].toInt() and 255) {
                     8 -> if (data.size >= 11) network?.onIp((7..10).joinToString(".") { (data[it].toInt() and 255).toString() })
-                    4 -> if (phase == "wifi_flashing" && data.size >= 10) emit(NativeEvent(NativeEventKind.MAINTENANCE, maintenance = status(progress = (data[7].toInt() and 255).coerceAtMost(100))))
+                    4 -> if (phase == "wifi_flashing" && data.size >= 10) {
+                        val percent = (data[7].toInt() and 255).coerceAtMost(100)
+                        progressed(percent, WIFI_FLASH_MILLIS)
+                        emit(NativeEvent(NativeEventKind.MAINTENANCE, maintenance = status(progress = percent)))
+                    }
                     7 -> if (phase == "wifi_flashing") {
                         if (data.size < 8 || (data[7].toInt() and 255) != 1) fail(FlutterError("device_error", "Device reported unsuccessful Wi-Fi OTA."))
                         else afterWifi()
@@ -173,9 +179,9 @@ internal class HeyCyanFirmwareUpdate(
         }
     }
     private fun startBle() {
-        stage("ble_flashing", 180000) {
+        stage("ble_flashing", BLE_FLASH_MILLIS) {
             val manager = BleDfuManager(); dfu = manager
-            manager.startDfu(ble, { percent -> main.post { if (!terminal && phase == "ble_flashing") emit(NativeEvent(NativeEventKind.MAINTENANCE, maintenance = status(progress = percent))) } },
+            manager.startDfu(ble, { percent -> main.post { if (!terminal && phase == "ble_flashing") { progressed(percent, BLE_FLASH_MILLIS); emit(NativeEvent(NativeEventKind.MAINTENANCE, maintenance = status(progress = percent))) } } },
                 { main.post { if (!terminal && phase == "ble_flashing") { dfu = null; reconnectAndRead(true) } } },
                 { message -> main.post { fail(FlutterError("dfu_error", message)) } })
         }
@@ -223,5 +229,30 @@ internal class HeyCyanFirmwareUpdate(
             complete()
         }
     }
-    companion object { const val OTA_SLOT = 1 }
+    private fun armOverall() {
+        overall?.let(main::removeCallbacks)
+        overall = Runnable { fail(FlutterError("timeout", "Overall update deadline exceeded.")) }.also { main.postDelayed(it, OVERALL_MILLIS) }
+    }
+    /**
+     * Advancing flash progress proves the device is still writing. A fixed budget
+     * would abort a slow but healthy flash mid-write, so new progress re-arms the
+     * phase deadline as an inactivity limit, the overall deadline and the wake lock.
+     * Deadlines only ever lengthen while progress advances; a stall still fails.
+     */
+    private fun progressed(percent: Int, inactivity: Long) {
+        if (percent <= progressMark) return
+        progressMark = percent
+        val current = phase
+        deadline?.let(main::removeCallbacks)
+        deadline = Runnable { fail(FlutterError("timeout", "$current timed out; device outcome may require recovery.")) }.also { main.postDelayed(it, inactivity) }
+        armOverall()
+        wake?.acquire(WAKE_MILLIS)
+    }
+    companion object {
+        const val OTA_SLOT = 1
+        private const val OVERALL_MILLIS = 590_000L
+        private const val WAKE_MILLIS = 600_000L
+        private const val WIFI_FLASH_MILLIS = 300_000L
+        private const val BLE_FLASH_MILLIS = 180_000L
+    }
 }

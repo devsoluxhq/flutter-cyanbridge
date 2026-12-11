@@ -13,7 +13,7 @@ final class HeyCyanFirmwareUpdate {
   private var deadline: DispatchWorkItem?, overall: DispatchWorkItem?
   private var reply: ((Result<NativeMaintenanceStatus, Error>) -> Void)?
   private var network: HeyCyanMediaTransfer?, server: FirmwareHttpServer?
-  private var dfuData = Data(), packetOffset = 0, serial = 1
+  private var dfuData = Data(), packetOffset = 0, serial = 1, progressMark = -1
   private var restoredIdleTimer: Bool?
   private var backgroundObserver: NSObjectProtocol?
   private let emit: (NativeEvent) -> Void, closed: (Error?) -> Void
@@ -31,10 +31,20 @@ final class HeyCyanFirmwareUpdate {
   private func status(_ message: String? = nil, progress: Int64? = nil) -> NativeMaintenanceStatus {
     NativeMaintenanceStatus(id: id, profileId: profile.id, deviceId: device, phase: phase, requiresRecovery: unsafe, cancellable: !unsafe && !terminal, progress: progress, message: message)
   }
+  /// Advancing flash progress proves the device is still writing, so it re-arms
+  /// the overall deadline (and, for Wi-Fi, the phase deadline as an inactivity
+  /// limit). A fixed budget would abort a slow but healthy flash mid-write;
+  /// deadlines only lengthen while progress advances, and a stall still fails.
+  private static let overallSeconds: TimeInterval = 590, wifiFlashSeconds: TimeInterval = 300
+  private func armOverall() {
+    overall?.cancel()
+    let timer = DispatchWorkItem { [weak self] in self?.fail(bridgeError("timeout", "Overall update deadline exceeded.")) }
+    overall = timer; DispatchQueue.main.asyncAfter(deadline: .now() + Self.overallSeconds, execute: timer)
+  }
   private func stage(_ phase: String, timeout: TimeInterval = 15, _ action: () throws -> Void) {
     guard !terminal else { return }
     do {
-      self.phase = phase; try journal.write(status()); emit(NativeEvent(kind: .maintenance, maintenance: status()))
+      self.phase = phase; progressMark = -1; try journal.write(status()); emit(NativeEvent(kind: .maintenance, maintenance: status()))
       deadline?.cancel()
       let timer = DispatchWorkItem { [weak self] in self?.fail(bridgeError("timeout", "\(phase) timed out; device outcome may require recovery.")) }
       deadline = timer; DispatchQueue.main.asyncAfter(deadline: .now() + timeout, execute: timer)
@@ -111,14 +121,13 @@ final class HeyCyanFirmwareUpdate {
   private func startWifi() {
     restoredIdleTimer = UIApplication.shared.isIdleTimerDisabled; UIApplication.shared.isIdleTimerDisabled = true
     backgroundObserver = NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in self?.fail(bridgeError("foreground_required", "App backgrounded during OTA; reconcile before retrying.")) }
-    let timer = DispatchWorkItem { [weak self] in self?.fail(bridgeError("timeout", "Overall update deadline exceeded.")) }
-    overall = timer; DispatchQueue.main.asyncAfter(deadline: .now() + 590, execute: timer)
+    armOverall()
     unsafe = true
     stage("wifi_starting", timeout: 60) {
       let network = HeyCyanMediaTransfer(emit: emit) { error in if let error = error { self.fail(error) } }
       self.network = network
       network.beginNetwork(60, mode: .OTA, ready: { peer in
-        self.stage("wifi_flashing", timeout: 300) {
+        self.stage("wifi_flashing", timeout: Self.wifiFlashSeconds) {
           let local = try maintenanceLocalAddress(peer: peer)
           let server = FirmwareHttpServer(file: self.wifi, local: local, peer: peer) { self.fail($0) }
           self.server = server
@@ -138,6 +147,14 @@ final class HeyCyanFirmwareUpdate {
   }
   func wifiProgress(_ download: Int, _ upgrade1: Int, _ upgrade2: Int) {
     guard !terminal, phase == "wifi_flashing" else { return }
+    let mark = [download, upgrade1, upgrade2].map { min(100, max(0, $0)) }.reduce(0, +)
+    if mark > progressMark {
+      progressMark = mark
+      deadline?.cancel()
+      let timer = DispatchWorkItem { [weak self] in self?.fail(bridgeError("timeout", "wifi_flashing timed out; device outcome may require recovery.")) }
+      deadline = timer; DispatchQueue.main.asyncAfter(deadline: .now() + Self.wifiFlashSeconds, execute: timer)
+      armOverall()
+    }
     emit(NativeEvent(kind: .maintenance, maintenance: status("Wi-Fi download=\(download), flash1=\(upgrade1), flash2=\(upgrade2)", progress: Int64(min(100, max(0, download))))))
   }
   func wifiResult(_ success: Bool) {
@@ -230,7 +247,9 @@ final class HeyCyanFirmwareUpdate {
         guard !self.terminal, self.phase == "ble_flashing", self.serial == sn else { return }
         guard error == nil, ack == UInt(sn) else { self.fail(error ?? bridgeError("dfu_error", "Unexpected DFU packet acknowledgement.")); return }
         self.packetOffset = end; self.serial += 1
-        self.emit(NativeEvent(kind: .maintenance, maintenance: self.status(progress: Int64(end * 100 / self.dfuData.count))))
+        let percent = end * 100 / self.dfuData.count
+        if percent > self.progressMark { self.progressMark = percent; self.armOverall() }
+        self.emit(NativeEvent(kind: .maintenance, maintenance: self.status(progress: Int64(percent))))
         self.sendPacket()
       } }
   }
