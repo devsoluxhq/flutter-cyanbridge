@@ -132,15 +132,32 @@ Android emulator, and `bash tool/check_cocoapods_consumer.sh`, as described in
 - Compare upstream with the installed revision, review the diff and treat it
   as untrusted until reviewed. Do not run upstream scripts or accept new
   permissions automatically.
-- The `dart-flutter` plugin (Claude Code, Codex, Cursor) also registers the
-  Dart MCP server (`dart mcp-server`). Installing it adds an MCP server, which
-  needs explicit authorization. The skills-only route is
-  `npx skills add flutter/agent-plugins --skill '<names>' --agent universal`
-  into `.agents/skills/`; running that CLI also needs authorization. Update
-  installed copies through the same manager with a scoped update.
-- Verify the active agent discovers the skills and record the installed
-  revision below and in the upgrade report.
+- The Flutter agent plugin (`dart-and-flutter` in Claude Code's plugin
+  directory, `dart-flutter` for Codex and Cursor) also registers the Dart MCP
+  server (`dart mcp-server`) in the user's global agent configuration; it
+  needs explicit authorization and is not installed. This repository uses the
+  skills-only route, which adds no MCP server.
+- Installed copies are managed by the skills CLI (`vercel-labs/skills`).
+  Canonical copies live in `.agents/skills/` (Codex, Cursor, Copilot, Gemini
+  CLI and other universal agents); Claude Code reads relative symlinks in
+  `.claude/skills/`; `skills-lock.json` pins each skill's commit and hash.
+  Never edit upstream copies in place.
+- Refresh with telemetry disabled, then review `git diff` before committing:
 
-Last upstream review: `flutter/agent-plugins@ff6d472` (2026-11-18; plugin
-1.0.7 for Claude Code, 1.0.8 for Codex). No official skills were installed in
-this repository at that review.
+  ```sh
+  DO_NOT_TRACK=1 DISABLE_TELEMETRY=1 npx -y skills@<version> update --project
+  ```
+
+  Install newly published upstream skills with
+  `npx -y skills@<version> add flutter/agent-plugins --skill '*' -a universal -a claude-code --yes`.
+- This project skill is not managed by the CLI. Keep its
+  `.claude/skills/flutter-dependency-and-runtime-standards` symlink, and never
+  let an upstream copy replace it.
+- Verify that the active agent discovers the skills (every
+  `.claude/skills/*/SKILL.md` resolves with a `name` equal to its directory),
+  and record the installed revision below and in the upgrade report.
+
+Installed: all 25 skills (10 `flutter-*`, 15 `dart-*`) from
+`flutter/agent-plugins@ff6d472` (2026-11-18), installed 2026-12-11 with
+`skills@1.10.1`. The installed files match the reviewed upstream exactly. Plugin
+manifests at that revision: 1.0.7 for Claude Code, 1.0.8 for Codex.
