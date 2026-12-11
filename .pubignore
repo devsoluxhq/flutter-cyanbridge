@@ -27,3 +27,5 @@ coverage/
 **/.DS_Store
 AGENTS.md
 .agents/
+.claude/
+skills-lock.json
