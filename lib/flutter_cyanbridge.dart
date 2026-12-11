@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 /// Native HeyCyan device control and media transfer for Android and iOS.
 library;
 

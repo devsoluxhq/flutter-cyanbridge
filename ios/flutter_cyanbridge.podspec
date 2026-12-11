@@ -4,7 +4,7 @@ Pod::Spec.new do |s|
   s.summary          = 'Native platform bridge for Flutter CyanBridge applications.'
   s.description      = 'HeyCyan device control, media transfer, gated OTA/DFU and H264 preview with a typed Flutter API.'
   s.homepage         = 'https://github.com/devsoluxhq/flutter-cyanbridge'
-  s.license          = { :type => 'Apache-2.0', :file => '../LICENSE' }
+  s.license          = { :type => 'MIT (CyanBridge sources); QCSDK under its vendor terms', :file => '../LICENSE' }
   s.author           = 'DevSolux'
   s.source           = { :git => 'https://github.com/devsoluxhq/flutter-cyanbridge.git', :tag => s.version.to_s }
   s.source_files     = 'flutter_cyanbridge/Sources/flutter_cyanbridge/**/*.swift'

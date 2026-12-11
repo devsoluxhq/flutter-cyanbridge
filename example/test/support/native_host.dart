@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 // Synthetic native boundary, used only by widget tests. No hardware is connected.
 
 import 'package:flutter/services.dart';

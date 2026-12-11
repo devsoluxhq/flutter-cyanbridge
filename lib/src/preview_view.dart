@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 import 'package:flutter/widgets.dart';
 
 import '../flutter_cyanbridge.dart';

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: MIT
 """Negative fixtures for the package CI gate; never alter the real package."""
 
 import tempfile

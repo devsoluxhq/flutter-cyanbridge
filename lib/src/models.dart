@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 import 'dart:typed_data';
 
 /// Actions exposed by the native HeyCyan adapters; firmware may reject unsupported actions.

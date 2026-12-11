@@ -1,5 +1,7 @@
 ## Unreleased
 
+- CyanBridge source and documentation are now licensed under MIT instead of
+  Apache-2.0. The bundled HeyCyan Android SDK and QCSDK keep their own terms.
 - Requires Flutter 3.50.3 / Dart 3.14.3 (`sdk: ^3.14.3`, `flutter: '>=3.50.3'`);
   `.fvmrc` pins Flutter 3.50.3.
 - Android builds with AGP 9.3.1, Gradle 9.5.0 and Kotlin 2.4.20, as Flutter 3.50

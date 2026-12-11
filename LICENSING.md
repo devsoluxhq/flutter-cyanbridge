@@ -1,6 +1,6 @@
 # Licensing
 
-The root Apache-2.0 license covers CyanBridge-authored source and documentation.
+The root MIT license covers CyanBridge-authored source and documentation.
 It does not relicense third-party binaries, firmware, headers or documentation.
 More specific upstream notices continue to govern those materials.
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 import 'package:material_ui/material_ui.dart';
 
 /// Offline evidence reference, independent of device and maintenance state.

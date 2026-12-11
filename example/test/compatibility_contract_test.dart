@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT
 // NativeHost is a synthetic, test-only boundary; no glasses are connected.
 import 'dart:async';
 import 'dart:convert';
