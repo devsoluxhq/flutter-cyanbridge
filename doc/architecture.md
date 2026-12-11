@@ -48,8 +48,10 @@ session's network. URLSession is ephemeral, rejects redirects, bounds responses
 and cancels pending tasks. The host supplies signing, entitlements and consent.
 
 Both platforms verify downloaded bytes/content length and finalize files into
-persistent app-private storage. Failed transfers preserve completed files and
-remove temporary partials. Device bytes, including raw `.opus` recordings, are
+persistent app-private storage that is excluded from device backup (Android
+`noBackupFilesDir`, iOS `Documents/cyanbridge` marked excluded from backup).
+Failed transfers preserve completed files and remove temporary partials; Android
+also sweeps partials a killed process left behind when the next transfer begins. Device bytes, including raw `.opus` recordings, are
 retained without guessed container conversion.
 
 Android volume fields follow the vendor's music/call/system min/max/current

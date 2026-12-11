@@ -163,6 +163,8 @@ final class HeyCyanDriver: NSObject, CBCentralManagerDelegate, QCSDKManagerDeleg
     let reply = permissionReply; permissionReply = nil
     reply?(.success(availability()))
     if central.state != .poweredOn { disconnected(bridgeError("bluetooth_unavailable", "Bluetooth became unavailable.")) }
+    // CoreBluetooth invalidates peripheral objects on reset; later lookups use retrievePeripherals.
+    if central.state.rawValue < CBManagerState.poweredOff.rawValue { peripherals.removeAll() }
   }
   func disconnect() {
     guard VendorOwnership.shared.owns(self) else { return }
@@ -343,8 +345,10 @@ final class HeyCyanDriver: NSObject, CBCentralManagerDelegate, QCSDKManagerDeleg
       guard commandId == nil, transfer == nil else { throw bridgeError("busy", "A command or media transfer is active.") }
       guard let usage = Bundle.main.object(forInfoDictionaryKey: "NSLocalNetworkUsageDescription") as? String, !usage.isEmpty else { throw bridgeError("configuration_error", "The host must provide NSLocalNetworkUsageDescription and the Hotspot Configuration entitlement.") }
       let manager = HeyCyanMediaTransfer(emit: emit) { [weak self] error in
-        self?.transfer = nil
-        if error != nil { self?.disconnect() }
+        // cancelOperations clears transfer before cancelling; skip the re-entrant disconnect.
+        guard let self = self, self.transfer != nil else { return }
+        self.transfer = nil
+        if error != nil { self.disconnect() }
       }
       transfer = manager; manager.begin(timeout, completion)
     } catch { completion(.failure(error)) }

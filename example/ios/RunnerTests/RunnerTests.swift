@@ -38,6 +38,16 @@ final class RunnerTests: XCTestCase {
     }
   }
 
+  func testEndpointRejectsNonCanonicalOctets() {
+    for value in ["10.0.0.1", "192.168.0.10", "172.16.0.0", "169.254.0.1"] {
+      XCTAssertTrue(DevicePolicy.ipv4(value), value)
+    }
+    for value in ["010.0.0.1", "10.00.0.1", "10.0.0.01", "192.168.049.2", "192.168.49.002", "0x0a.0.0.1", "10.0.0.+1", "10.0.0.١"] {
+      XCTAssertFalse(DevicePolicy.ipv4(value), value)
+      XCTAssertThrowsError(try maintenanceLocalAddress(peer: value), value)
+    }
+  }
+
   func testOwnershipIsolation() {
     let first = NSObject(), second = NSObject()
     defer { VendorOwnership.shared.release(first); VendorOwnership.shared.release(second) }

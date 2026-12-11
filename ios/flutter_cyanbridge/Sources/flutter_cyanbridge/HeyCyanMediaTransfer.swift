@@ -43,6 +43,8 @@ final class HeyCyanMediaTransfer: NSObject, URLSessionDataDelegate, URLSessionDo
     configuration.timeoutIntervalForResource = 600
     configuration.httpCookieStorage = nil
     configuration.urlCache = nil
+    // Device URLs are link-local hotspot endpoints; never route them through system/MDM proxies.
+    configuration.connectionProxyDictionary = [:]
     return URLSession(configuration: configuration, delegate: self, delegateQueue: .main)
   }()
   init(emit: @escaping (NativeEvent) -> Void, closed: @escaping (Error?) -> Void) {
@@ -65,7 +67,9 @@ final class HeyCyanMediaTransfer: NSObject, URLSessionDataDelegate, URLSessionDo
   func begin(_ timeout: TimeInterval, _ completion: @escaping (Result<NativeTransfer, Error>) -> Void) {
     beginReply = completion
     guard QCSDKCmdCreator.isPeripheralFreeNow() else {
-      cancel(bridgeError("busy", "QCSDK is busy; wait before entering Wi-Fi mode.")); return
+      // Retryable before any device command: release the session without reporting a BLE-fatal error.
+      beginReply = nil; cleanup(nil)
+      completion(.failure(bridgeError("busy", "QCSDK is busy; wait before entering Wi-Fi mode."))); return
     }
     endsAt = Date().addingTimeInterval(timeout)
     let timer = DispatchWorkItem { [weak self] in self?.cancel(bridgeError("timeout", "Timed out preparing the glasses Wi-Fi transfer.")) }
@@ -151,6 +155,7 @@ final class HeyCyanMediaTransfer: NSObject, URLSessionDataDelegate, URLSessionDo
       } }
       return
     }
+    guard onGlassesNetwork() else { retryManifest(Self.networkLost()); return }
     do {
       manifestData.removeAll(keepingCapacity: true)
       var request = URLRequest(url: try url("media.config"))
@@ -158,6 +163,21 @@ final class HeyCyanMediaTransfer: NSObject, URLSessionDataDelegate, URLSessionDo
       request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
       let task = session.dataTask(with: request); manifestTask = task; task.resume()
     } catch { cancel(error) }
+  }
+  /// iOS can drop a joinOnce hotspot (background/sleep) and rejoin another network with the same private range.
+  private func onGlassesNetwork() -> Bool {
+    guard let ip = ip else { return false }
+    return (try? maintenanceLocalAddress(peer: ip)) != nil
+  }
+  private static func networkLost() -> PigeonError {
+    bridgeError("network_lost", "The phone is no longer on the glasses hotspot network.")
+  }
+  private func retryManifest(_ error: Error) {
+    // Retry startup/network warmup only within the original bounded operation.
+    if Date().addingTimeInterval(1) < endsAt {
+      let work = DispatchWorkItem { [weak self] in self?.fetchManifest() }
+      retry = work; DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: work)
+    } else { cancel(error) }
   }
   func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
     completionHandler(nil)
@@ -178,14 +198,7 @@ final class HeyCyanMediaTransfer: NSObject, URLSessionDataDelegate, URLSessionDo
     guard !cancelled, !ending else { return }
     if task === manifestTask {
       manifestTask = nil
-      if let error = error {
-        // Retry startup/network warmup only within the original bounded operation.
-        if Date().addingTimeInterval(1) < endsAt {
-          let work = DispatchWorkItem { [weak self] in self?.fetchManifest() }
-          retry = work; DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: work)
-        } else { cancel(bridgeError("network_error", error.localizedDescription)) }
-        return
-      }
+      if let error = error { retryManifest(bridgeError("network_error", error.localizedDescription)); return }
       do {
         files = try DevicePolicy.manifest(manifestData)
         deadline?.cancel(); deadline = nil; retry?.cancel(); retry = nil
@@ -201,6 +214,7 @@ final class HeyCyanMediaTransfer: NSObject, URLSessionDataDelegate, URLSessionDo
       guard !cancelled, !ending, beginReply == nil, files.contains(name), DevicePolicy.safeName(name) else { throw bridgeError("invalid_argument", "Choose a file from the active manifest.") }
       guard downloadReply == nil else { throw bridgeError("busy", "A file download is already active.") }
       if let value = results[name], FileManager.default.fileExists(atPath: value.path) { completion(.success(value)); return }
+      guard onGlassesNetwork() else { let error = Self.networkLost(); cancel(error); throw error }
       var request = URLRequest(url: try url(name)); request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
       request.timeoutInterval = 60
       downloadReply = completion; downloadName = name; lastProgress = .distantPast
@@ -227,11 +241,16 @@ final class HeyCyanMediaTransfer: NSObject, URLSessionDataDelegate, URLSessionDo
       let size = ((try FileManager.default.attributesOfItem(atPath: location.path))[.size] as? NSNumber)?.int64Value ?? 0
       let expected = response.expectedContentLength
       guard size > 0 && size <= Self.maxBytes && (expected < 0 || expected == size) else { throw bridgeError("incomplete_download", "Downloaded size differs from the device response.") }
-      let directory = try FileManager.default.url(for: .documentDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-        .appendingPathComponent("cyanbridge", isDirectory: true).appendingPathComponent(id, isDirectory: true)
-      try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+      // Same protection class and backup exclusion as the maintenance journal and staged firmware.
+      let protection: [FileAttributeKey: Any] = [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication]
+      let root = try FileManager.default.url(for: .documentDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+        .appendingPathComponent("cyanbridge", isDirectory: true)
+      let directory = root.appendingPathComponent(id, isDirectory: true)
+      try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: protection)
       var excluded = URLResourceValues(); excluded.isExcludedFromBackup = true
+      var rootURL = root; try rootURL.setResourceValues(excluded)
       var directoryURL = directory; try directoryURL.setResourceValues(excluded)
+      try FileManager.default.setAttributes(protection, ofItemAtPath: location.path)
       let output = directory.appendingPathComponent(name)
       // moveItem preserves an existing destination on failure and finalizes the complete file.
       try FileManager.default.moveItem(at: location, to: output)

@@ -25,7 +25,7 @@ final class HeyCyanPreview {
       guard ssid == (try MaintenancePolicy.text(spec, "ssid")) else { throw bridgeError("configuration_error", "Use the exact validated externally activated hotspot SSID.") }
       try MaintenanceJournal().write(status("preview_external_exit_required"))
       observer = NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in self.finish(bridgeError("foreground_required", "Preview stopped when the app backgrounded.")) }
-      let timer = DispatchWorkItem { self.finish(bridgeError("timeout", "No decoded preview frame before deadline.")) }
+      let timer = DispatchWorkItem { [weak self] in self?.finish(bridgeError("timeout", "No decoded preview frame before deadline.")) }
       self.timer = timer; DispatchQueue.main.asyncAfter(deadline: .now() + timeout, execute: timer)
       let network = HeyCyanMediaTransfer(emit: emit) { error in if let error = error { self.finish(error) } }
       self.network = network
@@ -63,7 +63,7 @@ final class HeyCyanPreview {
   func end(_ completion: @escaping (Result<Void, Error>) -> Void) { finish(nil, completion) }
   func interrupted(_ error: Error) { finish(error) }
   private func finish(_ error: Error?, _ completion: ((Result<Void, Error>) -> Void)? = nil) {
-    guard !terminal else { completion?(.success(())); return }; terminal = true; timer?.cancel()
+    guard !terminal else { completion?(.success(())); return }; terminal = true; timer?.cancel(); timer = nil
     if let observer = observer { NotificationCenter.default.removeObserver(observer) }; observer = nil
     let pending = reply; reply = nil
     let complete = {

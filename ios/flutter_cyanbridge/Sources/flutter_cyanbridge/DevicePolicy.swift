@@ -22,7 +22,8 @@ struct DevicePolicy {
   }
   static func ipv4(_ text: String) -> Bool {
     let parts = text.split(separator: ".", omittingEmptySubsequences: false)
-    guard parts.count == 4, parts.allSatisfy({ !$0.isEmpty && $0.allSatisfy(\.isNumber) && (0...255).contains(Int($0) ?? -1) }), let first = Int(parts[0]), let second = Int(parts[1]) else { return false }
+    // Canonical dotted decimal only: "0" is valid, leading zeros such as "01" are not.
+    guard parts.count == 4, parts.allSatisfy({ !$0.isEmpty && ($0 == "0" || $0.first != "0") && $0.allSatisfy(\.isNumber) && (0...255).contains(Int($0) ?? -1) }), let first = Int(parts[0]), let second = Int(parts[1]) else { return false }
     return first == 10 || (first == 192 && second == 168) || (first == 172 && (16...31).contains(second)) || (first == 169 && second == 254)
   }
   static func timeout(_ milliseconds: Int64) throws -> TimeInterval {
