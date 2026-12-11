@@ -33,6 +33,8 @@ class _MaintenancePageState extends State<MaintenancePage> {
   bool get _ready =>
       _connection == BridgeConnectionState.connected &&
       _availability?.ready == true;
+  bool get _holdsSession =>
+      _preview != null || (_update != null && _status?.cancellable == true);
 
   @override
   void initState() {
@@ -105,7 +107,7 @@ class _MaintenancePageState extends State<MaintenancePage> {
     } catch (error) {
       if (mounted) setState(() => _error = '$error');
       // A failed attach/start can leave a durable journal even without a local session.
-      if (_update == null && _preview == null) {
+      if (mounted && _update == null && _preview == null) {
         try {
           await _refresh();
         } catch (readError) {
@@ -181,6 +183,32 @@ class _MaintenancePageState extends State<MaintenancePage> {
     }
   }
 
+  /// Release a local preview or prepared update before the route pops, so the
+  /// workbench's journal read after returning observes the released session.
+  Future<void> _releaseAndPop() async {
+    await _run('Releasing maintenance session', () async {
+      final preview = _preview, update = _update;
+      if (preview != null) {
+        try {
+          await preview.close();
+        } finally {
+          if (mounted) setState(() => _preview = null);
+        }
+      }
+      if (update != null && _status?.cancellable == true) {
+        try {
+          await update.cancel();
+        } finally {
+          if (mounted) setState(() => _update = null);
+        }
+      }
+    });
+    // A cleanup error stays visible; the next back gesture leaves the page.
+    if (mounted && _error == null && !_holdsSession) {
+      Navigator.of(context).pop();
+    }
+  }
+
   @override
   void dispose() {
     unawaited(_events?.cancel());
@@ -219,7 +247,10 @@ class _MaintenancePageState extends State<MaintenancePage> {
       child: Text(label),
     );
     return PopScope(
-      canPop: idle,
+      canPop: idle && !_holdsSession,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && idle && _holdsSession) unawaited(_releaseAndPop());
+      },
       child: Scaffold(
         appBar: AppBar(title: const Text('Firmware and live preview')),
         body: Center(
@@ -293,13 +324,22 @@ class _MaintenancePageState extends State<MaintenancePage> {
                       wifiPath: _wifi.text.trim(),
                       blePath: _ble.text.trim(),
                     );
-                    if (mounted) {
-                      setState(() {
-                        _update = update;
-                        _status = update.preflight;
-                        _result = null;
-                      });
+                    if (!mounted) {
+                      // The page was disposed during preflight; release the late session.
+                      unawaited(
+                        update.cancel().then<void>((_) {}).catchError((
+                          Object e,
+                        ) {
+                          debugPrint('Preflight cleanup: $e');
+                        }),
+                      );
+                      return;
                     }
+                    setState(() {
+                      _update = update;
+                      _status = update.preflight;
+                      _result = null;
+                    });
                   }, enabled: approved && selectable && _status == null),
                   button(
                     'Start paired Wi-Fi and BLE update',
@@ -312,6 +352,7 @@ class _MaintenancePageState extends State<MaintenancePage> {
                       )) {
                         return;
                       }
+                      var retained = false;
                       try {
                         final status = await update.start();
                         if (mounted) {
@@ -321,8 +362,18 @@ class _MaintenancePageState extends State<MaintenancePage> {
                                 'Native result: ${status.phase}. ${status.message ?? ''}';
                           });
                         }
+                      } on CyanBridgeException catch (error) {
+                        // These rejections leave the session prepared: keep it
+                        // so it can be retried, cancelled, or cancelled on dispose.
+                        retained = const {
+                          'busy',
+                          'foreground_required',
+                        }.contains(error.code);
+                        rethrow;
                       } finally {
-                        if (mounted) setState(() => _update = null);
+                        if (mounted && !retained) {
+                          setState(() => _update = null);
+                        }
                       }
                       await _refresh();
                     },
@@ -382,14 +433,22 @@ class _MaintenancePageState extends State<MaintenancePage> {
                         ssid: _ssid.text,
                         password: _password.text,
                       );
-                      if (mounted) {
-                        setState(() {
-                          _preview = preview;
-                          _result = 'Preview attached. Verify decoded frames and actual scene on the device.';
-                        });
+                      if (!mounted) {
+                        // The page was disposed during attach; close the late session.
+                        unawaited(
+                          preview.close().catchError((Object e) {
+                            debugPrint('Preview cleanup: $e');
+                          }),
+                        );
+                        return;
                       }
+                      setState(() {
+                        _preview = preview;
+                        _result = 'Preview attached. Verify decoded frames and actual scene on the device.';
+                      });
                     } finally {
-                      _password.clear();
+                      // The controller is disposed with the page.
+                      if (mounted) _password.clear();
                     }
                   }, enabled: approved && selectable && _status == null),
                   if (_preview case final preview?)

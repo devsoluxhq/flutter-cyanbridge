@@ -73,13 +73,21 @@ try {
   await bridge.takePhoto(); // Acknowledgement; the file may become ready later.
 
   final transfer = await bridge.beginMediaTransfer();
+  Object? failure;
   try {
     for (final name in transfer.files) {
       final file = await transfer.download(name);
       // file.path is persistent app-private storage; export/share in the host app.
     }
+  } catch (error) {
+    failure = error;
+    rethrow;
   } finally {
-    await transfer.close();
+    try {
+      await transfer.close();
+    } on CyanBridgeException {
+      if (failure == null) rethrow; // Keep the original failure.
+    }
   }
 } finally {
   try {
@@ -89,6 +97,10 @@ try {
   }
 }
 ```
+
+Always close a media session, but do not let a close error replace the original
+failure: after native ends the session itself (for example on `network_lost` or
+`disconnected`), `close()` reports `invalid_transfer`.
 
 `getAvailability()` and the compatible `getPlatformVersion()` diagnostic do not
 request permissions. Device failures throw `CyanBridgeException` with a stable

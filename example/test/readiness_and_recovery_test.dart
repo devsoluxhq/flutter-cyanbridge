@@ -350,4 +350,91 @@ void main() {
     expect(host.count('confirmFirmwareRecovery'), 0);
     expect(find.textContaining('Native phase: interrupted'), findsOneWidget);
   });
+
+  testWidgets('statuses without a recovery flag reread the journal', (
+    tester,
+  ) async {
+    host.journal = status('interrupted', recovery: true);
+    await tester.pumpWidget(const CyanBridgeExampleApp());
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Maintenance lock: interrupted'),
+      findsOneWidget,
+    );
+    final reads = host.count('getRecoveryStatus');
+    host.journal = null;
+    host.emit(
+      NativeEvent(
+        kind: NativeEventKind.maintenance,
+        maintenance: status('reconciled_original'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(host.count('getRecoveryStatus'), reads + 1);
+    expect(find.textContaining('Maintenance lock'), findsNothing);
+    expect(button(tester, 'Scan').onPressed, isNotNull);
+    host.journal = status('prepared', cancellable: true);
+    host.emit(
+      NativeEvent(kind: NativeEventKind.maintenance, maintenance: host.journal),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Maintenance lock: prepared'), findsOneWidget);
+    expect(button(tester, 'Scan').onPressed, isNull);
+    host.host(
+      'getRecoveryStatus',
+      (_) async => throw PlatformException(code: 'journal_unreadable'),
+    );
+    host.emit(
+      NativeEvent(
+        kind: NativeEventKind.maintenance,
+        maintenance: status('cancelled'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('journal_unreadable'), findsOneWidget);
+    expect(button(tester, 'Scan').onPressed, isNull);
+    expect(host.count('confirmFirmwareRecovery'), 0);
+  });
+
+  testWidgets(
+    'leaving maintenance cancels a prepared update before rereading',
+    (tester) async {
+      host.profiles = ['test-profile'];
+      host.host('prepareFirmwareUpdate', (_) async {
+        host.journal = status('prepared', cancellable: true);
+        return host.journal!;
+      });
+      host.host('cancelFirmwareUpdate', (_) async {
+        host.journal = null;
+        return status('cancelled');
+      });
+      await host.connectedApp(tester);
+      await tester.tap(find.byTooltip('Firmware and live preview'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(
+          TextField,
+          'Approved Wi-Fi .swu absolute local path',
+        ),
+        '/test-private/pair.swu',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Approved BLE .bin absolute local path'),
+        '/test-private/pair.bin',
+      );
+      await tapText(tester, 'Validate and prepare firmware');
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.byType(MaintenancePage), findsNothing);
+      final methods = host.calls.map((c) => c.method).toList();
+      expect(methods.where((m) => m == 'cancelFirmwareUpdate'), hasLength(1));
+      expect(
+        methods.lastIndexOf('getRecoveryStatus'),
+        greaterThan(methods.indexOf('cancelFirmwareUpdate')),
+      );
+      expect(find.textContaining('Maintenance lock'), findsNothing);
+      expect(button(tester, 'Take photo').onPressed, isNotNull);
+      expect(host.count('startFirmwareUpdate'), 0);
+    },
+  );
 }

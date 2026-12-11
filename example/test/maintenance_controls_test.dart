@@ -120,6 +120,106 @@ void main() {
       expect(host.count('confirmFirmwareRecovery'), 0);
     },
   );
+  for (final code in ['busy', 'foreground_required']) {
+    testWidgets('$code start rejection keeps the prepared session', (
+      tester,
+    ) async {
+      host.profiles = ['test-profile'];
+      host.host(
+        'prepareFirmwareUpdate',
+        (_) async => status('prepared', cancellable: true),
+      );
+      host.host('startFirmwareUpdate', (_) async {
+        if (host.count('startFirmwareUpdate') == 1) {
+          throw PlatformException(code: code, message: 'No update started.');
+        }
+        return status('completed');
+      });
+      await open(tester);
+      await prepare(tester);
+      await tapText(tester, 'Start paired Wi-Fi and BLE update');
+      await confirm(tester);
+      expect(find.textContaining('CyanBridgeException($code)'), findsOneWidget);
+      for (final label in [
+        'Start paired Wi-Fi and BLE update',
+        'Cancel prepared update',
+      ]) {
+        expect(
+          tester
+              .widget<OutlinedButton>(
+                find.widgetWithText(OutlinedButton, label),
+              )
+              .onPressed,
+          isNotNull,
+          reason: label,
+        );
+      }
+      await tapText(tester, 'Start paired Wi-Fi and BLE update');
+      await confirm(tester);
+      expect(host.count('startFirmwareUpdate'), 2);
+      expect(find.textContaining('Native result: completed'), findsOneWidget);
+      expect(host.count('cancelFirmwareUpdate'), 0);
+    });
+  }
+  testWidgets('a preflight finishing after disposal is cancelled', (
+    tester,
+  ) async {
+    host.profiles = ['test-profile'];
+    final prepared = Completer<NativeMaintenanceStatus>();
+    host.host('prepareFirmwareUpdate', (_) => prepared.future);
+    host.host('cancelFirmwareUpdate', (_) async => status('cancelled'));
+    await open(tester);
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Approved Wi-Fi .swu absolute local path'),
+      '/test-private/approved.swu',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Approved BLE .bin absolute local path'),
+      '/test-private/approved.bin',
+    );
+    await tester.ensureVisible(find.text('Validate and prepare firmware'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Validate and prepare firmware'));
+    await tester.pump();
+    expect(host.count('prepareFirmwareUpdate'), 1);
+    await tester.pumpWidget(const SizedBox());
+    prepared.complete(status('prepared', cancellable: true));
+    await tester.pumpAndSettle();
+    expect(
+      host.calls.singleWhere((c) => c.method == 'cancelFirmwareUpdate').args,
+      ['test-operation'],
+    );
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('a preview attaching after disposal is closed', (tester) async {
+    host.profiles = ['test-profile'];
+    final attached = Completer<NativePreview>();
+    host.host('beginPreview', (_) => attached.future);
+    host.host('endPreview', (_) async => null);
+    await open(tester);
+    await tester.enterText(
+      find.widgetWithText(
+        TextField,
+        'Hotspot password (iOS; empty for open network)',
+      ),
+      'test-only-password',
+    );
+    await tapText(tester, 'Attach live preview');
+    await tapFinder(tester, find.byType(CheckboxListTile));
+    await tester.tap(find.text('Confirm operator action'));
+    await tester.pump();
+    await tester.pump();
+    expect(host.count('beginPreview'), 1);
+    final reads = host.count('getRecoveryStatus');
+    await tester.pumpWidget(const SizedBox());
+    attached.complete(NativePreview(id: 'test-preview', textureId: 1));
+    await tester.pumpAndSettle();
+    expect(host.calls.singleWhere((c) => c.method == 'endPreview').args, [
+      'test-preview',
+    ]);
+    expect(host.count('getRecoveryStatus'), reads);
+    expect(tester.takeException(), isNull);
+  });
   testWidgets(
     'prepared cancellation is explicit and reconciles the native lock',
     (tester) async {

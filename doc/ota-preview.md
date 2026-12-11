@@ -148,11 +148,30 @@ final preview = await bridge.beginPreview(
   ssid: validatedSsid,       // iOS; Android uses matching Wi-Fi Direct discovery.
   password: hotspotPassword,
 );
-// Place CyanBridgePreview(session: preview) in a bounded layout.
-await preview.close();
+Object? failure;
+try {
+  // Place CyanBridgePreview(session: preview) in a bounded layout. Complete
+  // `stopped` when the operator stops, or with a BridgeFailure's error when
+  // native ends the session.
+  await stopped;
+} catch (error) {
+  failure = error;
+  rethrow;
+} finally {
+  try {
+    await preview.close();
+  } on CyanBridgeException {
+    if (failure == null) rethrow; // Keep the original failure.
+  }
+}
 // Perform the recorded external exit procedure, reconnect if necessary, then:
 await bridge.confirmPreviewExit(preview.id);
 ```
+
+Native background, network, decode or stall failures end the session themselves,
+report the original code as a `BridgeFailure` and then a `MaintenanceChanged` with
+`preview_external_exit_required`. A later `close()` reports `invalid_preview`; do
+not let it replace the original failure. The exit journal remains either way.
 
 Android uses Media3 1.11.1, a SurfaceProducer texture and sockets pinned to the
 verified device network, IP and port. iOS uses Network.framework RTSP/1.0 over

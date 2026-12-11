@@ -77,10 +77,12 @@ class CyanBridge {
   }
 
   /// Start discovery with a bounded timeout between one and 120 seconds.
-  Future<void> startScan({Duration timeout = const Duration(seconds: 15)}) {
+  Future<void> startScan({
+    Duration timeout = const Duration(seconds: 15),
+  }) async {
     _timeout(timeout);
     _eventHub;
-    return _call(() => _host.startScan(timeout.inMilliseconds));
+    await _call(() => _host.startScan(timeout.inMilliseconds));
   }
 
   /// Stop the active discovery operation.
@@ -90,13 +92,13 @@ class CyanBridge {
   Future<void> connect(
     String deviceId, {
     Duration timeout = const Duration(seconds: 20),
-  }) {
+  }) async {
     _timeout(timeout);
     _eventHub;
     if (deviceId.trim().isEmpty) {
       throw ArgumentError.value(deviceId, 'deviceId');
     }
-    return _call(() => _host.connect(deviceId, timeout.inMilliseconds));
+    await _call(() => _host.connect(deviceId, timeout.inMilliseconds));
   }
 
   /// Cancel operations and disconnect; observe connectionStates before reconnecting.
@@ -272,7 +274,10 @@ class CyanBridge {
     return result;
   }
 
-  /// Set values within device-reported ranges; invalid ranges fail before native I/O.
+  /// Pass the ranges from [getVolume] unchanged and change only `mode` or
+  /// `current`. Dart checks only that each range is internally consistent
+  /// (`0 <= min <= current <= max <= 255`) and throws [ArgumentError] otherwise;
+  /// it cannot verify that the ranges match the device.
   Future<void> setVolume(GlassesVolume volume) async {
     _checkVolume(volume);
     await _execute(
@@ -327,7 +332,8 @@ class CyanBridge {
   }
 
   /// Enters transfer mode, joins the device network, and retrieves its manifest.
-  /// Close the returned session in a finally block.
+  /// Always close the returned session, but see [MediaTransfer.close] before
+  /// letting a close error replace the original failure.
   Future<MediaTransfer> beginMediaTransfer({
     Duration timeout = const Duration(seconds: 60),
   }) async {
@@ -339,18 +345,10 @@ class CyanBridge {
     if (value.id.isEmpty ||
         value.files.length > 5000 ||
         value.files.any((name) => !_safeName(name))) {
-      Object? cleanupError;
-      if (value.id.isNotEmpty) {
-        try {
-          await _call(() => _host.endMediaTransfer(value.id));
-        } on CyanBridgeException catch (error) {
-          cleanupError = error.toString();
-        }
-      }
-      throw CyanBridgeException(
-        'invalid_response',
+      return _rejectSession(
+        value.id,
         'Invalid transfer manifest.',
-        cleanupError,
+        () => _host.endMediaTransfer(value.id),
       );
     }
     return MediaTransfer._(value.id, List.unmodifiable(value.files));
@@ -368,18 +366,26 @@ class CyanBridge {
     required String blePath,
   }) async {
     _eventHub;
-    if (profileId.isEmpty ||
+    if (profileId.trim().isEmpty ||
         !wifiPath.startsWith('/') ||
         !blePath.startsWith('/')) {
       throw ArgumentError(
         'A profile and absolute local artifact paths are required.',
       );
     }
-    final status = _maintenance(
-      await _call(
-        () => _host.prepareFirmwareUpdate(profileId, wifiPath, blePath),
-      ),
+    final value = await _call(
+      () => _host.prepareFirmwareUpdate(profileId, wifiPath, blePath),
     );
+    final MaintenanceStatus status;
+    try {
+      status = _maintenance(value);
+    } on CyanBridgeException catch (error) {
+      return _rejectSession(
+        value.id,
+        error.message,
+        () => _host.cancelFirmwareUpdate(value.id),
+      );
+    }
     return FirmwareUpdateSession._(status.id, status);
   }
 
@@ -397,8 +403,10 @@ class CyanBridge {
   /// Explicitly acknowledge performing the profile's validated recovery procedure.
   /// Native checks still require the same operation/device and an exact firmware pair.
   /// Device idle is not independently observed by the SDK.
-  Future<MaintenanceStatus> confirmFirmwareRecovery(String id) async =>
-      _maintenance(await _call(() => _host.confirmFirmwareRecovery(id)));
+  Future<MaintenanceStatus> confirmFirmwareRecovery(String id) async {
+    if (id.trim().isEmpty) throw ArgumentError.value(id, 'id');
+    return _maintenance(await _call(() => _host.confirmFirmwareRecovery(id)));
+  }
 
   /// Attach to an externally activated, validated RTSP stream.
   /// iOS requires the validated hotspot's credentials. No mode command is guessed.
@@ -410,15 +418,18 @@ class CyanBridge {
   }) async {
     _timeout(timeout);
     _eventHub;
-    if (profileId.isEmpty) throw ArgumentError.value(profileId, 'profileId');
+    if (profileId.trim().isEmpty) {
+      throw ArgumentError.value(profileId, 'profileId');
+    }
     final preview = await _call(
       () =>
           _host.beginPreview(profileId, ssid, password, timeout.inMilliseconds),
     );
     if (preview.id.isEmpty || preview.textureId < 0) {
-      throw const CyanBridgeException(
-        'invalid_response',
+      return _rejectSession(
+        preview.id,
         'Invalid preview session.',
+        () => _host.endPreview(preview.id),
       );
     }
     return PreviewSession._(preview.id, preview.textureId);
@@ -427,8 +438,10 @@ class CyanBridge {
   /// Explicit operator acknowledgement after performing the validated external
   /// preview exit procedure. Fresh device identity/versions are checked natively.
   /// This acknowledgement is not an automatic device-mode observation.
-  Future<MaintenanceStatus> confirmPreviewExit(String id) async =>
-      _maintenance(await _call(() => _host.confirmPreviewExit(id)));
+  Future<MaintenanceStatus> confirmPreviewExit(String id) async {
+    if (id.trim().isEmpty) throw ArgumentError.value(id, 'id');
+    return _maintenance(await _call(() => _host.confirmPreviewExit(id)));
+  }
 
   /// Cancels operations, disconnects, and releases this engine's SDK ownership.
   /// Callers also own and should cancel their event subscriptions.
@@ -503,6 +516,24 @@ class CyanBridge {
     }
   }
 
+  /// Reject a malformed reply after best-effort release of the native session it
+  /// may have opened; a cleanup failure is attached as details.
+  static Future<Never> _rejectSession(
+    String id,
+    String message,
+    Future<Object?> Function() cleanup,
+  ) async {
+    Object? cleanupError;
+    if (id.isNotEmpty) {
+      try {
+        await _call(cleanup);
+      } on CyanBridgeException catch (error) {
+        cleanupError = error.toString();
+      }
+    }
+    throw CyanBridgeException('invalid_response', message, cleanupError);
+  }
+
   static void _timeout(Duration value) {
     if (value.inMilliseconds < 1000 || value.inMilliseconds > 120000) {
       throw ArgumentError.value(
@@ -514,7 +545,7 @@ class CyanBridge {
   }
 }
 
-/// An exclusive Wi-Fi transfer session; close it in a finally block.
+/// An exclusive Wi-Fi transfer session; always close it when finished.
 final class MediaTransfer {
   MediaTransfer._(this.id, this.files);
 
@@ -552,6 +583,9 @@ final class MediaTransfer {
   }
 
   /// Stops the transfer, cancels a pending download, and releases the network.
+  /// If native already ended the session, for example after `network_lost` or
+  /// `disconnected`, this reports `invalid_transfer`. When closing after a
+  /// failure, keep that original error instead of the close error.
   Future<void> close() => _closing ??= CyanBridge._call(
     () => CyanBridge._host.endMediaTransfer(id),
   );
@@ -641,7 +675,7 @@ final class _Events implements CyanBridgeFlutterApi {
           _media(_required(event.media)),
         ),
         NativeEventKind.photoReady => _photoReady(event.image),
-        NativeEventKind.voiceButton => VoiceButton(event.code == 'pressed'),
+        NativeEventKind.voiceButton => _voiceButton(event.code),
         NativeEventKind.transferProgress => _progress(event),
         NativeEventKind.maintenance => MaintenanceChanged(
           _maintenance(_required(event.maintenance)),
@@ -656,9 +690,29 @@ final class _Events implements CyanBridgeFlutterApi {
       controller.add(value);
     } on CyanBridgeException catch (e) {
       controller.add(BridgeFailure(e));
+    } on Object catch (e) {
+      // An undecodable frame, such as an unknown enum name, must stay visible.
+      controller.add(
+        BridgeFailure(
+          CyanBridgeException(
+            'invalid_response',
+            'Invalid native event.',
+            '$e',
+          ),
+        ),
+      );
     }
   }
 }
+
+VoiceButton _voiceButton(String? code) => switch (code) {
+  'pressed' => const VoiceButton(true),
+  'released' => const VoiceButton(false),
+  _ => throw const CyanBridgeException(
+    'invalid_response',
+    'Invalid voice button state.',
+  ),
+};
 
 TransferProgress _progress(NativeEvent event) {
   final id = _required(event.transferId);
@@ -705,9 +759,20 @@ final class FirmwareUpdateSession {
 
   /// Flash Wi-Fi first, then BLE, and verify both expected target versions.
   /// Cancellation is rejected once an irreversible stage has started.
-  Future<MaintenanceStatus> start() => _started ??= CyanBridge._call(
-    () => CyanBridge._host.startFirmwareUpdate(id),
-  ).then(_maintenance);
+  /// Concurrent and successful calls share one result. After a failure, such
+  /// as `busy` while the session remains prepared, a later call asks native again.
+  Future<MaintenanceStatus> start() => _started ??= _start();
+
+  Future<MaintenanceStatus> _start() async {
+    try {
+      return _maintenance(
+        await CyanBridge._call(() => CyanBridge._host.startFirmwareUpdate(id)),
+      );
+    } catch (_) {
+      _started = null;
+      rethrow;
+    }
+  }
 
   /// Cancel before flashing. A device without a verified abort cannot be cancelled mid-flash.
   Future<MaintenanceStatus> cancel() async => _maintenance(
@@ -728,6 +793,9 @@ final class PreviewSession {
 
   /// Stop local playback and release networking. The validated external procedure
   /// must still return the glasses to idle; call confirmPreviewExit afterwards.
+  /// If native already ended the session after a background, network, decode or
+  /// stall failure (reported as a [BridgeFailure]), this reports
+  /// `invalid_preview`; keep the original failure instead of the close error.
   Future<void> close() =>
       _closing ??= CyanBridge._call(() => CyanBridge._host.endPreview(id));
 }

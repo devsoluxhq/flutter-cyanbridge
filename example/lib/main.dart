@@ -165,8 +165,11 @@ class _BridgePageState extends State<BridgePage> {
         case MaintenanceChanged():
           _recoveryRevision++;
           _status = event.status.message ?? event.status.phase;
-          _recovery = event.status;
-          _recoveryKnown = true;
+          if (event.status.requiresRecovery) {
+            // A reported recovery requirement locks ordinary work at once.
+            _recovery = event.status;
+            _recoveryKnown = true;
+          }
           _appendLog(
             'Maintenance ${event.status.phase}: ${event.status.message ?? ''}',
           );
@@ -175,6 +178,23 @@ class _BridgePageState extends State<BridgePage> {
           _appendLog('Native event failure: ${event.error}');
       }
     });
+    // Other statuses can follow a cleared journal; a fresh read decides the lock.
+    if (event is MaintenanceChanged && !event.status.requiresRecovery) {
+      unawaited(_rereadRecovery());
+    }
+  }
+
+  Future<void> _rereadRecovery() async {
+    try {
+      await _refreshRecovery();
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _error = '$error';
+          _appendLog('Recovery read failed: $error');
+        });
+      }
+    }
   }
 
   void _clearUnit() {
