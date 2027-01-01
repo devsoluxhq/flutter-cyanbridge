@@ -29,7 +29,7 @@ jobs:
           persist-credentials: false
       - uses: gradle/actions/wrapper-validation@9de80aa3c95575db3e2f0b073e31fbed0151b9b6 # v6.5.0
       - run: python3 tool/verify_vendor_sdks.py
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           flutter-version-file: .fvmrc
           channel: stable
@@ -110,7 +110,7 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 tool/verify_vendor_sdks.py
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           flutter-version-file: .fvmrc
           channel: stable
