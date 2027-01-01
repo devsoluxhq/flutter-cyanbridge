@@ -47,7 +47,7 @@ repositories {
 
 dependencies {
     implementation("com.devsolux.vendor:heycyan:20250723.1")
-    implementation("androidx.core:core:1.15.0")
+    implementation("androidx.core:core:1.20.0")
     implementation("androidx.localbroadcastmanager:localbroadcastmanager:1.1.0")
     implementation("androidx.media3:media3-exoplayer:1.11.1")
     implementation("androidx.media3:media3-exoplayer-rtsp:1.11.1")
